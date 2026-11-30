@@ -12,6 +12,7 @@ AWS credentials are picked up the normal boto3 way (env vars, ~/.aws, IAM role).
 """
 
 import io
+import mimetypes
 import os
 import secrets
 import zipfile
@@ -22,7 +23,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, jsonify, render_template, request, stream_with_context
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, stream_with_context
 
 # Read settings from .env next to this file (real environment variables take precedence)
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
@@ -33,6 +34,8 @@ if not BUCKET:
 
 ROOT = os.environ.get("S3_ROOT_PREFIX", "").strip("/")
 ROOT = ROOT + "/" if ROOT else ""
+DIRECT_LINKS = os.environ.get("DIRECT_LINKS", "1").lower() not in ("0", "false", "no", "off")
+DIRECT_LINK_SECONDS = int(os.environ.get("DIRECT_LINK_HOURS", "6")) * 3600
 USERNAME = os.environ.get("APP_USERNAME")
 PASSWORD = os.environ.get("APP_PASSWORD")
 
@@ -263,18 +266,49 @@ def api_move():
     return jsonify(ok=True)
 
 
+def guess_type(name: str):
+    ctype, _ = mimetypes.guess_type(name)
+    return ctype
+
+
 @app.get("/api/file")
 @requires_auth
 def api_file():
-    """Stream a file. ?inline=1 for in-browser preview."""
+    """Serve a file. ?inline=1 for in-browser preview, ?proxy=1 to force streaming through this server.
+
+    By default (DIRECT_LINKS on) the browser is redirected to a short-lived presigned S3 URL, so
+    video/audio streaming, seeking and large downloads go straight to S3 instead of through Python.
+    """
     path = clean_path(request.args.get("path", ""))
     if not path:
         abort(400, "Path required")
+    name = path.rsplit("/", 1)[-1]
+    inline = request.args.get("inline") == "1"
+    ctype_guess = guess_type(name)
+    unsafe = ctype_guess in ("text/html", "application/xhtml+xml", "image/svg+xml")
+
+    if DIRECT_LINKS and request.args.get("proxy") != "1" and not (inline and unsafe):
+        params = {"Bucket": BUCKET, "Key": to_key(path),
+                  "ResponseContentDisposition": content_disposition(name, inline)}
+        if inline and ctype_guess and (ctype_guess.split("/")[0] in ("video", "audio", "image")
+                                       or ctype_guess == "application/pdf"):
+            # Files uploaded as application/octet-stream won't play inline; fix the type on the way out.
+            params["ResponseContentType"] = ctype_guess
+        url = s3.generate_presigned_url("get_object", Params=params, ExpiresIn=DIRECT_LINK_SECONDS)
+        resp = redirect(url, 302)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
     params = {"Bucket": BUCKET, "Key": to_key(path)}
     rng = request.headers.get("Range")
     if rng:
         params["Range"] = rng  # lets <video> seek
-    obj = s3.get_object(**params)
+    try:
+        obj = s3.get_object(**params)
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "InvalidRange":
+            return Response(status=416, headers={"Content-Range": "bytes */*"})
+        raise
     body = obj["Body"]
     headers = {
         "Content-Disposition": content_disposition(path.rsplit("/", 1)[-1], request.args.get("inline") == "1"),
@@ -285,9 +319,11 @@ def api_file():
     if "ContentRange" in obj:
         headers["Content-Range"] = obj["ContentRange"]
     ctype = obj.get("ContentType") or "application/octet-stream"
+    if ctype in ("application/octet-stream", "binary/octet-stream") and ctype_guess:
+        ctype = ctype_guess
     if ctype in ("text/html", "application/xhtml+xml", "image/svg+xml"):
         headers["Content-Security-Policy"] = "sandbox"  # don't run scripts from bucket content
-    return Response(stream_with_context(body.iter_chunks(1024 * 256)),
+    return Response(stream_with_context(body.iter_chunks(1024 * 1024)),
                     status=206 if rng else 200, headers=headers, content_type=ctype)
 
 

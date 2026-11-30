@@ -74,6 +74,8 @@ The server reads settings from `.env` in the project folder when it starts. Real
 | `PORT` | no | `8080` | Port to listen on |
 | `APP_USERNAME` / `APP_PASSWORD` | no | off | Turn on a login prompt (HTTP basic auth). Set both |
 | `ZIP_LIMIT_MB` | no | `1024` | Largest total size allowed for a zip download |
+| `DIRECT_LINKS` | no | `1` | Send previews and downloads straight from S3 instead of through the server. See [Large videos and downloads](#large-videos-and-downloads) |
+| `DIRECT_LINK_HOURS` | no | `6` | How long those direct links stay valid. Raise it if people watch videos longer than this in one sitting |
 
 \* Credentials can also come from anywhere boto3 normally looks: `~/.aws/credentials`, an `AWS_PROFILE`, or an IAM role on EC2/ECS/Lambda. In that case leave the two key lines out of `.env`.
 
@@ -144,6 +146,25 @@ Share links are S3 presigned URLs. They:
 - work for files only, not folders
 
 With temporary credentials (`AWS_SESSION_TOKEN`, or an IAM role), a link also stops working when those credentials expire, which may be sooner than you asked for. The share dialog warns you when this applies.
+
+## Large videos and downloads
+
+By default the server doesn't pass file contents through Python. When you preview or download a file, it checks the login and then redirects the browser to a short-lived S3 link, so the browser streams the file straight from S3. Seeking in a video is instant, big downloads run at full S3 speed, and the server isn't slowed down while videos play.
+
+The browser must be able to reach S3 for this to work. That's always true on AWS, but not if your `S3_ENDPOINT_URL` is an address only the server can see, such as MinIO on a private network. In that case set `DIRECT_LINKS=0`, and files stream through the server instead. Seeking still works because the server passes range requests on to S3, but use gunicorn (see above) so several viewers don't block each other.
+
+Text and code previews always go through the server, because the page reads their contents with JavaScript, and that would need CORS rules on the bucket.
+
+**If a video still won't play or seek well,** the problem is usually the file, not the server:
+
+- **Format:** browsers play MP4 (H.264/AAC) and WebM everywhere. MKV, AVI and many MOV/HEVC files won't play in the browser at all, so download them instead or convert them to MP4.
+- **"Fast start":** if an MP4's index is stored at the end of the file, the browser has to fetch the end before it can start playing. Re-saving moves the index to the front without re-encoding:
+
+  ```bash
+  ffmpeg -i input.mp4 -c copy -movflags +faststart output.mp4
+  ```
+
+- **Very large files:** for heavy or public video use, put Amazon CloudFront in front of the bucket, or convert videos to HLS with AWS Elemental MediaConvert for adaptive quality. Both are beyond what this app sets up for you.
 
 ## Keyboard shortcuts
 
