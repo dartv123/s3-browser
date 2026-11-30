@@ -69,6 +69,33 @@ aside { padding: 8px 16px 16px 8px; overflow-y: auto; display: flex; flex-direct
 .nav-item:hover { background: var(--hover); }
 .nav-item.active { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 500; }
 .nav-item .ms { font-size: 20px; }
+.nav-label { font-size: 12px; font-weight: 500; color: var(--text-2); padding: 8px 16px 6px; letter-spacing: .3px; }
+.nav-item { position: relative; }
+.nav-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item .rm { display: none; width: 24px; height: 24px; border-radius: 50%; align-items: center; justify-content: center; color: var(--text-2); }
+.nav-item .rm .ms { font-size: 16px; }
+.nav-item .rm:hover { background: var(--hover); }
+.nav-item:hover .rm { display: inline-flex; }
+#openBucketBtn, #connBtn { color: var(--text-2); }
+button.bucket-chip { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; }
+button.bucket-chip:hover { filter: brightness(.95); }
+button.bucket-chip .ms { font-size: 16px; }
+
+/* connect dialog */
+.dialog.conn { max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.conn .field { display: block; margin-top: 14px; }
+.conn .field > span:first-child { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.conn .field input { height: 44px; font-size: 15px; }
+.conn .pw { display: flex; align-items: center; gap: 4px; }
+.conn details { margin-top: 14px; }
+.conn summary { cursor: pointer; color: var(--accent); font-weight: 500; padding: 4px 0; }
+.conn .note { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; margin-top: 16px; background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
+.conn .note .ms { font-size: 18px; color: var(--accent); }
+.conn .chk { display: flex; align-items: center; gap: 8px; color: var(--text-2); margin-top: 14px; cursor: pointer; }
+.conn .cn-error { color: var(--danger); margin-top: 12px; display: none; }
+.conn .cn-error.on { display: block; }
+.btn.danger-text { color: var(--danger); padding: 0 12px; }
+.empty .btn { margin: 16px 4px 0; }
 .storage { margin-top: 16px; padding: 0 16px; color: var(--text-2); font-size: 13px; }
 .storage .bar { height: 4px; border-radius: 2px; background: var(--surface-3); margin: 8px 0; overflow: hidden; }
 .storage .bar i { display: block; height: 100%; width: 30%; background: var(--accent); border-radius: 2px; }
@@ -275,7 +302,8 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .app { grid-template-columns: 1fr; }
   aside { display: none; }
   .brand { width: auto; } .brand span { display: none; }
-  .bucket-chip { display: none; }
+  #bucketChipText { display: none; }
+  button.bucket-chip { padding: 8px; border-radius: 50%; }
   main { margin: 0 8px 8px; }
   .main-head { padding: 8px 8px 0 16px; }
   .content { padding: 0 8px 96px 16px; }
@@ -308,14 +336,17 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
       <button type="button" class="icon-btn" id="searchClear" title="Clear search" style="visibility:hidden"><span class="ms">close</span></button>
     </form>
     <div class="header-right">
-      <span class="bucket-chip" title="Bucket">s3://{{ bucket }}/{{ root }}</span>
+      <button class="bucket-chip" id="bucketChip" title="Connection settings"><span class="ms" id="credIcon">key</span><span id="bucketChipText">Not connected</span></button>
       <button class="icon-btn" id="refreshBtn" title="Refresh"><span class="ms">refresh</span></button>
     </div>
   </header>
 
   <aside>
     <button class="new-btn" id="newBtn"><span class="ms">add</span>New</button>
-    <button class="nav-item active" id="navHome"><span class="ms">cloud</span>My Drive</button>
+    <div class="nav-label">Buckets</div>
+    <div id="bucketList"></div>
+    <button class="nav-item" id="openBucketBtn"><span class="ms">add</span>Open bucket…</button>
+    <button class="nav-item" id="connBtn"><span class="ms">key</span>Connection</button>
     <div class="storage" id="storage">
       <div class="bar"><i id="storageBar" style="width:0"></i></div>
       <div id="storageText">Calculating storage…</div>
@@ -421,6 +452,35 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
   </div>
 </div>
 
+<div class="scrim" id="connScrim">
+  <form class="dialog conn" id="connForm" autocomplete="off" role="dialog" aria-labelledby="cnTitle">
+    <h3 id="cnTitle">Connect to S3</h3>
+    <p id="cnIntro"></p>
+    <label class="field"><span>Bucket</span><input id="cnBucket" required spellcheck="false" placeholder="my-bucket"></label>
+    <label class="chk" id="cnOwnRow"><input type="checkbox" id="cnOwn"> Use my own AWS credentials instead of the server's</label>
+    <div id="cnCreds">
+      <label class="field"><span>Region</span><input id="cnRegion" spellcheck="false" placeholder="ap-southeast-1 (looked up automatically if allowed)"></label>
+      <label class="field"><span>Access key ID</span><input id="cnKey" spellcheck="false" autocomplete="off" placeholder="AKIA…"></label>
+      <label class="field"><span>Secret access key</span>
+        <span class="pw"><input id="cnSecret" type="password" autocomplete="new-password" spellcheck="false"><button type="button" class="icon-btn" id="cnShow" title="Show"><span class="ms">visibility</span></button></span>
+      </label>
+      <details id="cnAdv">
+        <summary>Advanced</summary>
+        <label class="field"><span>Session token (temporary credentials only)</span><input id="cnToken" spellcheck="false" autocomplete="off"></label>
+        <label class="field"><span>Endpoint URL (MinIO, R2, Wasabi…; empty for AWS)</span><input id="cnEndpoint" spellcheck="false" placeholder="https://…"></label>
+      </details>
+      <p class="note"><span class="ms">shield</span><span>Keys are saved in this browser's local storage and sent to this server with each request. Use an IAM key limited to the buckets you need, never your main AWS keys.</span></p>
+    </div>
+    <p class="cn-error" id="cnError"></p>
+    <div class="btns">
+      <button type="button" class="btn danger-text" id="cnForget">Forget saved keys</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn" id="cnCancel">Cancel</button>
+      <button type="submit" class="btn filled" id="cnOk">Connect</button>
+    </div>
+  </form>
+</div>
+
 <div class="preview" id="preview">
   <div class="bar">
     <button class="icon-btn" id="pvClose" title="Close"><span class="ms">arrow_back</span></button>
@@ -444,8 +504,6 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 <div class="snackbar" id="snackbar"></div>
 
 <script>
-const BUCKET = {{ bucket|tojson }};
-const ROOT = {{ root|tojson }};
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -455,7 +513,32 @@ const state = {
   path: "", search: null, folders: [], files: [], view: lsGet("view", "list"),
   sort: { key: "name", dir: 1 }, sel: new Set(), anchor: null, type: "all", loading: false,
   details: lsGet("details", "0") === "1",
+  bucket: "", root: "", error: null,
 };
+let CONFIG = { server_creds: false, default_bucket: null, allowed_buckets: null };
+
+/* ---------------- connection (credentials live in localStorage only) ---------------- */
+const CREDS_KEY = "s3drive.creds";
+function getCreds() {
+  try { const c = JSON.parse(lsGet(CREDS_KEY, "null")); return c && c.keyId && c.secret ? c : null; } catch { return null; }
+}
+function saveCreds(c) { lsSet(CREDS_KEY, JSON.stringify(c)); linkCache.clear(); }
+function clearCreds() { try { localStorage.removeItem(CREDS_KEY); } catch {} linkCache.clear(); }
+function authHeaders(bucket = state.bucket, creds = getCreds()) {
+  const h = {};
+  if (bucket) h["X-S3-Bucket"] = bucket;
+  if (creds) {
+    h["X-AWS-Access-Key-Id"] = creds.keyId;
+    h["X-AWS-Secret-Access-Key"] = creds.secret;
+    if (creds.token) h["X-AWS-Session-Token"] = creds.token;
+    if (creds.region) h["X-S3-Region"] = creds.region;
+    if (creds.endpoint) h["X-S3-Endpoint"] = creds.endpoint;
+  }
+  return h;
+}
+const recentBuckets = () => { try { return JSON.parse(lsGet("s3drive.recent", "[]")); } catch { return []; } };
+function addRecent(b) { lsSet("s3drive.recent", JSON.stringify([b, ...recentBuckets().filter((x) => x !== b)].slice(0, 8))); }
+function removeRecent(b) { lsSet("s3drive.recent", JSON.stringify(recentBuckets().filter((x) => x !== b))); }
 
 /* ---------------- file types ---------------- */
 const TYPES = {
@@ -496,39 +579,92 @@ function fmtDate(iso) {
   if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { month: "short", day: "numeric" });
   return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
-const fileUrl = (p, inline) => `api/file?path=${encodeURIComponent(p)}${inline ? "&inline=1" : ""}`;
+const rootLabel = () => state.bucket || "Bucket";
 const parentOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 const baseName = (p) => p.slice(p.lastIndexOf("/") + 1);
 const joinPath = (a, b) => (a ? `${a}/${b}` : b);
 
 /* ---------------- API ---------------- */
+// opts: {body, method, bucket, creds} — bucket/creds override the current connection (used by the connect dialog)
 async function api(url, opts = {}) {
-  const res = await fetch(url, opts.body && !(opts.body instanceof FormData)
-    ? { ...opts, method: opts.method || "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.body) }
-    : opts);
+  const headers = authHeaders(opts.bucket ?? state.bucket, opts.creds === undefined ? getCreds() : opts.creds);
+  const init = { method: opts.method || (opts.body ? "POST" : "GET"), headers };
+  if (opts.body instanceof FormData) init.body = opts.body;
+  else if (opts.body) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
+  const res = await fetch(url, init);
   let data = null;
   try { data = await res.json(); } catch {}
-  if (!res.ok) throw new Error(data?.error || `${res.status} ${res.statusText}`);
+  if (!res.ok) {
+    const err = new Error(data?.error || `${res.status} ${res.statusText}`);
+    err.code = data?.code; err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
-/* ---------------- routing ---------------- */
-function parseHash() {
-  const h = decodeURIComponent(location.hash.slice(1));
-  if (h.startsWith("search/")) return { search: h.slice(7), path: "" };
-  return { search: null, path: h.replace(/^\/+|\/+$/g, "") };
+/* links the browser loads by itself (<img>, <video>, downloads) can't carry headers,
+   so ask the server for presigned S3 URLs (or short-lived ticket URLs) first */
+const linkCache = new Map();
+async function getLinks(paths, inline) {
+  const now = Date.now(), out = {}, need = [];
+  const key = (p) => `${state.bucket}|${inline ? 1 : 0}|${p}`;
+  for (const p of paths) {
+    const c = linkCache.get(key(p));
+    if (c && c.exp > now) out[p] = c.url; else need.push(p);
+  }
+  for (let i = 0; i < need.length; i += 400) {
+    const r = await api("api/links", { body: { paths: need.slice(i, i + 400), inline } });
+    const exp = now + Math.min(r.expires_in * 800, 30 * 60 * 1000);
+    for (const [p, u] of Object.entries(r.urls)) { out[p] = u; linkCache.set(key(p), { url: u, exp }); }
+  }
+  return out;
 }
-function navigate(path) { location.hash = "/" + path.split("/").map(encodeURIComponent).join("/"); }
+const getLink = async (p, inline) => (await getLinks([p], inline))[p];
+async function hydrateThumbs(scope = document) {
+  const imgs = [...scope.querySelectorAll("img[data-thumb]:not([src])")];
+  if (!imgs.length) return;
+  try {
+    const urls = await getLinks([...new Set(imgs.map((i) => i.dataset.thumb))], true);
+    imgs.forEach((i) => { if (urls[i.dataset.thumb]) i.src = urls[i.dataset.thumb]; });
+  } catch {}
+}
+
+/* ---------------- routing: #/<bucket>/<folder path>  or  #/<bucket>?q=<search> ---------------- */
+function parseHash() {
+  let h = location.hash.slice(1), search = null;
+  const qi = h.indexOf("?");
+  if (qi >= 0) { search = new URLSearchParams(h.slice(qi + 1)).get("q"); h = h.slice(0, qi); }
+  let parts = [];
+  try { parts = h.split("/").filter(Boolean).map(decodeURIComponent); } catch {}
+  return { bucket: parts[0] || "", path: parts.slice(1).join("/"), search };
+}
+const hashFor = (bucket, path = "", q = null) =>
+  "#/" + [bucket, ...(path ? path.split("/") : [])].map(encodeURIComponent).join("/") + (q != null ? "?q=" + encodeURIComponent(q) : "");
+function navigate(path) { location.hash = hashFor(state.bucket, path); }
+function openBucket(b) {
+  const h = hashFor(b);
+  if (location.hash === h) load(); else location.hash = h;
+}
 window.addEventListener("hashchange", load);
 
 async function load() {
   const r = parseHash();
-  state.path = r.path; state.search = r.search; state.sel.clear(); state.anchor = null;
+  if (!r.bucket) {
+    const b = lsGet("s3drive.lastBucket", "") || CONFIG.default_bucket;
+    if (b) { location.replace(hashFor(b)); return; }
+    state.bucket = ""; state.folders = []; state.files = [];
+    state.error = { code: "no_bucket", message: "Choose a bucket to open." };
+    renderChrome(); render();
+    openConnect();
+    return;
+  }
+  const bucketChanged = r.bucket !== state.bucket;
+  state.bucket = r.bucket; state.path = r.path; state.search = r.search;
+  state.sel.clear(); state.anchor = null; state.error = null;
   detailsCache.clear();
   $("#searchInput").value = r.search || "";
   $("#searchClear").style.visibility = r.search ? "visible" : "hidden";
-  $("#navHome").classList.toggle("active", !r.search && !r.path);
-  renderCrumbs();
+  renderChrome();
   state.loading = true; render();
   try {
     const data = r.search != null
@@ -536,15 +672,118 @@ async function load() {
       : await api(`api/list?path=${encodeURIComponent(r.path)}`);
     // ignore stale responses
     const now = parseHash();
-    if (now.path !== r.path || now.search !== r.search) return;
-    state.folders = data.folders; state.files = data.files;
+    if (now.bucket !== r.bucket || now.path !== r.path || now.search !== r.search) return;
+    state.folders = data.folders; state.files = data.files; state.root = data.root || "";
+    lsSet("s3drive.lastBucket", r.bucket);
+    addRecent(r.bucket);
+    if (bucketChanged) loadUsage();
   } catch (e) {
+    const now = parseHash();
+    if (now.bucket !== r.bucket || now.path !== r.path || now.search !== r.search) return;
     state.folders = []; state.files = [];
-    toast(`Couldn't load: ${e.message}`);
+    state.error = { code: e.code, message: e.message };
+    if (["no_creds", "bad_creds"].includes(e.code)) openConnect(e.message);
+    $("#storageText").textContent = "—"; $("#storageBar").style.width = "0";
   }
   state.loading = false;
+  renderChrome();
   render();
 }
+
+/* sidebar bucket list + header chip */
+function renderChrome() {
+  const creds = getCreds();
+  $("#bucketChipText").textContent = state.bucket ? `s3://${state.bucket}/${state.root}` : "Not connected";
+  $("#credIcon").textContent = creds ? "key" : (CONFIG.server_creds ? "dns" : "key_off");
+  $("#bucketChip").title = creds ? `Using your saved keys (${creds.keyId.slice(0, 8)}…). Click to change.`
+    : CONFIG.server_creds ? "Using the server's credentials. Click to change." : "No credentials yet. Click to connect.";
+  const list = recentBuckets();
+  if (state.bucket && !list.includes(state.bucket)) list.unshift(state.bucket);
+  $("#bucketList").innerHTML = list.map((b) => `
+    <button class="nav-item ${b === state.bucket && !state.search && !state.path ? "active" : ""}" data-bucket="${esc(b)}" title="${esc(b)}"
+      style="${b === state.bucket ? "font-weight:500" : ""}">
+      <span class="ms ${b === state.bucket ? "fill" : ""}">cloud</span><span class="nm">${esc(b)}</span>
+      <span class="rm" data-rm="${esc(b)}" title="Remove from list"><span class="ms">close</span></span>
+    </button>`).join("");
+}
+$("#bucketList").addEventListener("click", (e) => {
+  const rm = e.target.closest("[data-rm]");
+  if (rm) { e.stopPropagation(); removeRecent(rm.dataset.rm); renderChrome(); return; }
+  const b = e.target.closest("[data-bucket]");
+  if (b) openBucket(b.dataset.bucket);
+});
+$("#openBucketBtn").onclick = async () => {
+  const b = await dialog({ title: "Open bucket", text: CONFIG.allowed_buckets && !getCreds() ? `Allowed on this server: ${CONFIG.allowed_buckets.join(", ")}` : "Bucket name", input: "", ok: "Open" });
+  if (b) openBucket(b.replace(/^s3:\/\//, "").split("/")[0]);
+};
+$("#connBtn").onclick = () => openConnect();
+$("#bucketChip").onclick = () => openConnect();
+
+/* connect dialog */
+const connOpen = () => $("#connScrim").classList.contains("on");
+function openConnect(reason) {
+  const creds = getCreds();
+  const own = !!creds || !CONFIG.server_creds;
+  $("#cnBucket").value = state.bucket || CONFIG.default_bucket || "";
+  $("#cnOwn").checked = own;
+  $("#cnOwnRow").style.display = CONFIG.server_creds ? "" : "none";
+  $("#cnRegion").value = creds?.region || "";
+  $("#cnKey").value = creds?.keyId || "";
+  $("#cnSecret").value = creds?.secret || "";
+  $("#cnSecret").type = "password";
+  $("#cnToken").value = creds?.token || "";
+  $("#cnEndpoint").value = creds?.endpoint || "";
+  $("#cnAdv").open = !!(creds?.token || creds?.endpoint);
+  $("#cnForget").style.visibility = creds ? "visible" : "hidden";
+  $("#cnIntro").textContent = CONFIG.server_creds
+    ? "This server has its own AWS credentials. Pick a bucket, or use your own keys."
+    : "This server has no AWS credentials of its own. Enter a bucket and an access key to connect.";
+  syncConnForm();
+  showConnError(reason || "");
+  $("#connScrim").classList.add("on");
+  setTimeout(() => ($("#cnBucket").value ? (own && !creds ? $("#cnKey") : $("#cnOk")) : $("#cnBucket")).focus());
+}
+function syncConnForm() {
+  const own = $("#cnOwn").checked || !CONFIG.server_creds;
+  $("#cnCreds").style.display = own ? "" : "none";
+  $("#cnKey").required = $("#cnSecret").required = own;
+}
+function showConnError(msg) { $("#cnError").textContent = msg; $("#cnError").classList.toggle("on", !!msg); }
+function closeConnect() { $("#connScrim").classList.remove("on"); }
+$("#cnOwn").onchange = syncConnForm;
+$("#cnShow").onclick = () => {
+  const s = $("#cnSecret"); s.type = s.type === "password" ? "text" : "password";
+  $("#cnShow .ms").textContent = s.type === "password" ? "visibility" : "visibility_off";
+};
+$("#cnCancel").onclick = closeConnect;
+$("#connScrim").addEventListener("mousedown", (e) => { if (e.target === $("#connScrim")) closeConnect(); });
+$("#cnForget").onclick = () => {
+  clearCreds(); closeConnect(); renderChrome();
+  toast("Saved keys removed from this browser");
+  if (state.bucket) load();
+};
+$("#connForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const bucket = $("#cnBucket").value.trim().replace(/^s3:\/\//, "").split("/")[0];
+  const own = $("#cnOwn").checked || !CONFIG.server_creds;
+  const creds = own ? {
+    keyId: $("#cnKey").value.trim(), secret: $("#cnSecret").value.trim(),
+    token: $("#cnToken").value.trim() || undefined, region: $("#cnRegion").value.trim() || undefined,
+    endpoint: $("#cnEndpoint").value.trim() || undefined,
+  } : null;
+  $("#cnOk").disabled = true; $("#cnOk").textContent = "Connecting…"; showConnError("");
+  try {
+    const r = await api("api/check", { bucket, creds });
+    if (creds) saveCreds(creds); else clearCreds();
+    closeConnect();
+    toast(`Connected to ${r.bucket} (${r.region}) using ${r.creds === "browser" ? "your keys" : "the server's credentials"}`);
+    openBucket(bucket);
+  } catch (err) {
+    showConnError(err.message);
+  } finally {
+    $("#cnOk").disabled = false; $("#cnOk").textContent = "Connect";
+  }
+});
 async function refresh() {
   const keep = new Set(state.sel);
   await load();
@@ -560,7 +799,7 @@ function renderCrumbs() {
     return;
   }
   const parts = state.path ? state.path.split("/") : [];
-  let html = `<button class="crumb" data-path="" data-drop="">My Drive</button>`;
+  let html = `<button class="crumb" data-path="" data-drop="">${esc(rootLabel())}</button>`;
   // collapse long trails
   const start = parts.length > 3 ? parts.length - 2 : 0;
   if (start > 0) html += `<span class="ms crumb-sep">chevron_right</span><button class="crumb" data-path="${esc(parts.slice(0, start).join("/"))}">…</button>`;
@@ -600,6 +839,17 @@ function render() {
   $("#viewGrid").classList.toggle("on", state.view === "grid");
   $("#typeChipLabel").textContent = state.type === "all" ? "Type" : TYPES[state.type].label;
   if (state.loading) { c.innerHTML = `<div class="loading"><div class="spinner"></div></div>`; updateSelBar(); return; }
+  if (state.error) {
+    const e = state.error;
+    const icon = { no_creds: "key_off", bad_creds: "key_off", no_bucket: "cloud_off", no_such_bucket: "cloud_off",
+      access_denied: "block", bucket_not_allowed: "block" }[e.code] || "error";
+    const title = { no_creds: "Not connected", bad_creds: "Credentials rejected", no_bucket: "No bucket open",
+      no_such_bucket: "Bucket not found", access_denied: "Access denied", bucket_not_allowed: "Bucket not allowed" }[e.code] || "Couldn't load this bucket";
+    c.innerHTML = `<div class="empty"><span class="ms">${icon}</span><h2>${title}</h2><div>${esc(e.message)}</div>
+      <button class="btn filled" data-eact="connect">Connection settings</button>
+      <button class="btn outlined" data-eact="open">Open another bucket</button></div>`;
+    updateSelBar(); return;
+  }
   const items = allItems();
   if (!items.length) {
     c.innerHTML = state.search != null
@@ -609,7 +859,15 @@ function render() {
   }
   c.innerHTML = state.view === "list" ? renderList(items) : renderGrid(items);
   updateSelBar();
+  hydrateThumbs(c);
 }
+$("#content").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-eact]");
+  if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.eact === "connect") openConnect();
+  else $("#openBucketBtn").click();
+}, true);
 
 function sortHead(key, label, cls) {
   const on = state.sort.key === key;
@@ -624,7 +882,7 @@ function renderList(items) {
   const showLoc = state.search != null;
   let html = `<table class="list"><thead><tr>${sortHead("name", "Name", "")}${showLoc ? `<th class="col-mod">Location</th>` : ""}${sortHead("modified", "Last modified", "col-mod")}${sortHead("size", "File size", "col-size")}<th class="col-act"></th></tr></thead><tbody>`;
   for (const it of items) {
-    const loc = parentOf(it.path) || "My Drive";
+    const loc = parentOf(it.path) || rootLabel();
     html += `<tr ${rowAttrs(it)}>
       <td class="name"><div class="cell">${iconHtml(it.type)}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span></div></td>
       ${showLoc ? `<td class="mod" title="${esc(loc)}">${esc(loc)}</td>` : ""}
@@ -648,7 +906,7 @@ function renderGrid(items) {
     for (const it of files) {
       const t = TYPES[it.type];
       const thumb = it.type === "image" && it.size < 20 * 1024 * 1024
-        ? `<img loading="lazy" src="${fileUrl(it.path, true)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ms fill',style:'color:${t.color}',textContent:'${t.icon}'}))">`
+        ? `<img loading="lazy" data-thumb="${esc(it.path)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ms fill',style:'color:${t.color}',textContent:'${t.icon}'}))">`
         : `<span class="ms ${t.fill ? "fill" : ""}" style="color:${t.color}">${t.icon}</span>`;
       html += `<div ${rowAttrs(it).replace('class="item', 'class="item file-card')}>
         <div class="top">${iconHtml(it.type)}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></div>
@@ -860,13 +1118,13 @@ async function moveItems(items, destFolder) {
   toast(`Moving ${items.length} item${items.length > 1 ? "s" : ""}…`, 0);
   try {
     for (const it of items) await api("api/move", { body: { path: it.path, folder: it.folder, dest: joinPath(destFolder, it.name) } });
-    toast(`Moved ${items.length} item${items.length > 1 ? "s" : ""} to “${destFolder || "My Drive"}”`);
+    toast(`Moved ${items.length} item${items.length > 1 ? "s" : ""} to “${destFolder || rootLabel()}”`);
   } catch (e) { toast(e.message); }
   refresh();
 }
 async function moveItemsPrompt(items) {
   const dest = await dialog({ title: `Move ${items.length > 1 ? items.length + " items" : "“" + items[0].name + "”"}`,
-    text: "Destination folder path (blank = My Drive). Tip: you can also drag items onto a folder or the breadcrumb.",
+    text: `Destination folder path (blank = top of ${rootLabel()}). Tip: you can also drag items onto a folder or the breadcrumb.`,
     input: state.path, ok: "Move" });
   if (dest == null) return;
   moveItems(items, dest.replace(/^\/+|\/+$/g, ""));
@@ -884,20 +1142,23 @@ async function deleteItems(items) {
   } catch (e) { toast(e.message); }
   refresh();
 }
-function downloadItems(items) {
-  if (items.length === 1 && !items[0].folder) {
-    const a = document.createElement("a");
-    a.href = fileUrl(items[0].path); a.download = items[0].name; a.click();
-    return;
-  }
-  const q = new URLSearchParams();
-  items.forEach((i) => { q.append("path", i.path); if (i.folder) q.append("folder", i.path); });
-  q.set("name", items.length === 1 ? items[0].name : `${BUCKET}-download`);
-  toast("Preparing zip…");
-  location.href = `api/zip?${q}`;
+async function downloadItems(items) {
+  try {
+    if (items.length === 1 && !items[0].folder) {
+      const a = document.createElement("a");
+      a.href = await getLink(items[0].path, false); a.download = items[0].name; a.click();
+      return;
+    }
+    toast("Preparing zip…", 0);
+    const r = await api("api/zip-link", { body: {
+      paths: items.map((i) => i.path), folders: items.filter((i) => i.folder).map((i) => i.path),
+      name: items.length === 1 ? items[0].name : `${state.bucket}-download` } });
+    location.href = r.url;
+    toast("Zip download started");
+  } catch (e) { toast(`Download failed: ${e.message}`); }
 }
 function copyKeys(items) {
-  const txt = items.map((i) => `s3://${BUCKET}/${ROOT}${i.path}${i.folder ? "/" : ""}`).join("\n");
+  const txt = items.map((i) => `s3://${state.bucket}/${state.root}${i.path}${i.folder ? "/" : ""}`).join("\n");
   navigator.clipboard?.writeText(txt).then(() => toast("Copied S3 URI"), () => toast(txt));
 }
 
@@ -909,7 +1170,6 @@ $("#selMove").onclick = () => moveItemsPrompt(selectedItems());
 $("#selDelete").onclick = () => deleteItems(selectedItems());
 $("#selCopyKey").onclick = () => copyKeys(selectedItems());
 $("#refreshBtn").onclick = () => { refresh(); loadUsage(); };
-$("#navHome").onclick = () => navigate("");
 $("#viewList").onclick = () => { state.view = "list"; lsSet("view", "list"); render(); };
 $("#viewGrid").onclick = () => { state.view = "grid"; lsSet("view", "grid"); render(); };
 
@@ -917,7 +1177,7 @@ $("#viewGrid").onclick = () => { state.view = "grid"; lsSet("view", "grid"); ren
 $("#searchForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("#searchInput").value.trim();
-  location.hash = q ? "search/" + encodeURIComponent(q) : "/";
+  location.hash = hashFor(state.bucket, q ? "" : state.path, q || null);
 });
 $("#searchInput").addEventListener("input", () => { $("#searchClear").style.visibility = $("#searchInput").value ? "visible" : "hidden"; });
 $("#searchClear").onclick = () => { $("#searchInput").value = ""; if (state.search != null) navigate(""); $("#searchClear").style.visibility = "hidden"; };
@@ -925,6 +1185,7 @@ $("#searchClear").onclick = () => { $("#searchInput").value = ""; if (state.sear
 /* keyboard */
 document.addEventListener("keydown", (e) => {
   if (dialogOpen()) { if (e.key === "Escape") $("#dlgCancel").click(); return; }
+  if (connOpen()) { if (e.key === "Escape") closeConnect(); return; }
   if (shareOpen()) { if (e.key === "Escape") closeShare(); return; }
   if ($("#preview").classList.contains("on")) {
     if (e.key === "Escape") closePreview();
@@ -950,25 +1211,39 @@ function openPreview(it) {
   $("#pvName").textContent = it.name;
   $("#pvIcon").textContent = t.icon;
   $("#pvIcon").style.color = t.color;
-  const url = fileUrl(it.path, true);
   const st = $("#pvStage");
   const files = allItems().filter((i) => !i.folder);
   const idx = files.findIndex((f) => f.path === it.path);
   const nav = `${idx > 0 ? `<button class="icon-btn nav prev" title="Previous"><span class="ms">chevron_left</span></button>` : ""}${idx < files.length - 1 ? `<button class="icon-btn nav next" title="Next"><span class="ms">chevron_right</span></button>` : ""}`;
-  let body;
-  if (it.type === "image") body = `<img src="${url}" alt="${esc(it.name)}">`;
-  else if (it.type === "video") body = `<video src="${url}" controls autoplay playsinline preload="metadata"></video>`;
-  else if (it.type === "audio") body = `<audio src="${url}" controls autoplay preload="metadata"></audio>`;
-  else if (it.type === "pdf") body = `<iframe src="${url}"></iframe>`;
-  else if ((it.type === "text" || it.type === "code" || ["csv", "tsv"].includes(extOf(it.name))) && it.size < 2 * 1024 * 1024) body = `<pre>Loading…</pre>`;
-  else body = `<div class="no-preview"><span class="ms ${t.fill ? "fill" : ""}" style="color:${t.color}">${t.icon}</span><p>No preview available</p><p style="opacity:.7">${fmtSize(it.size)}</p><button class="btn filled" id="pvDl2">Download</button></div>`;
-  st.innerHTML = body + nav;
-  // fetch() can't follow a redirect to S3 without bucket CORS, so text previews stream through the server
-  if (body.startsWith("<pre>")) fetch(url + "&proxy=1").then((r) => r.text()).then((txt) => { if (pvItem === it) st.querySelector("pre").textContent = txt; });
-  st.querySelector(".prev")?.addEventListener("click", () => stepPreview(-1));
-  st.querySelector(".next")?.addEventListener("click", () => stepPreview(1));
-  st.querySelector("#pvDl2")?.addEventListener("click", () => downloadItems([it]));
+  const isText = (it.type === "text" || it.type === "code" || ["csv", "tsv"].includes(extOf(it.name))) && it.size < 2 * 1024 * 1024;
+  const media = ["image", "video", "audio", "pdf"].includes(it.type);
+  const show = (body) => {
+    if (pvItem !== it) return;
+    st.innerHTML = body + nav;
+    st.querySelector(".prev")?.addEventListener("click", () => stepPreview(-1));
+    st.querySelector(".next")?.addEventListener("click", () => stepPreview(1));
+    st.querySelector("#pvDl2")?.addEventListener("click", () => downloadItems([it]));
+  };
+  const failed = (e) => show(`<div class="no-preview"><span class="ms">error</span><p>Couldn't load preview</p><p style="opacity:.7">${esc(e.message)}</p></div>`);
   $("#preview").classList.add("on");
+  if (media) {
+    show(`<div class="spinner"></div>`);
+    getLink(it.path, true).then((url) => {
+      const u = esc(url);
+      show(it.type === "image" ? `<img src="${u}" alt="${esc(it.name)}">`
+        : it.type === "video" ? `<video src="${u}" controls autoplay playsinline preload="metadata"></video>`
+        : it.type === "audio" ? `<audio src="${u}" controls autoplay preload="metadata"></audio>`
+        : `<iframe src="${u}"></iframe>`);
+    }, failed);
+  } else if (isText) {
+    show(`<pre>Loading…</pre>`);
+    // text is read with fetch(), which can send our headers, so it streams through the server (no bucket CORS needed)
+    fetch(`api/file?path=${encodeURIComponent(it.path)}&inline=1`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.text() : r.json().then((d) => { throw new Error(d.error); })))
+      .then((txt) => { if (pvItem === it) st.querySelector("pre").textContent = txt; }, failed);
+  } else {
+    show(`<div class="no-preview"><span class="ms ${t.fill ? "fill" : ""}" style="color:${t.color}">${t.icon}</span><p>No preview available</p><p style="opacity:.7">${fmtSize(it.size)}</p><button class="btn filled" id="pvDl2">Download</button></div>`);
+  }
 }
 function stepPreview(d) {
   const files = allItems().filter((i) => !i.folder);
@@ -979,7 +1254,12 @@ function stepPreview(d) {
 function closePreview() { $("#preview").classList.remove("on"); $("#pvStage").innerHTML = ""; pvItem = null; }
 $("#pvClose").onclick = closePreview;
 $("#pvDownload").onclick = () => pvItem && downloadItems([pvItem]);
-$("#pvOpen").onclick = () => pvItem && window.open(fileUrl(pvItem.path, true), "_blank", "noopener");
+$("#pvOpen").onclick = () => {
+  if (!pvItem) return;
+  const w = window.open("about:blank", "_blank"); // open now, inside the click, so popup blockers allow it
+  getLink(pvItem.path, true).then((u) => { if (w) { w.opener = null; w.location.href = new URL(u, location.href).href; } },
+    (e) => { w?.close(); toast(e.message); });
+};
 $("#pvStage").addEventListener("click", (e) => { if (e.target === $("#pvStage")) closePreview(); });
 
 /* ---------------- uploads ---------------- */
@@ -997,7 +1277,7 @@ function enqueueUploads(entries, basePath) {
     row.innerHTML = `${iconHtml(typeOf(en.file.name))}<span class="label" title="${esc(en.rel)}">${esc(en.rel)}</span>
       <svg class="ring" viewBox="0 0 24 24"><circle class="track" cx="12" cy="12" r="9"/><circle class="val" cx="12" cy="12" r="9" stroke-dasharray="56.5" stroke-dashoffset="56.5"/></svg>`;
     $("#upBody").appendChild(row);
-    uploadQueue.push({ ...en, base: basePath, row });
+    uploadQueue.push({ ...en, base: basePath, row, bucket: state.bucket });
     upStats.total++;
   }
   updateUpTitle();
@@ -1042,6 +1322,7 @@ function uploadOne(job) {
     };
     xhr.onerror = () => fail("Network error");
     xhr.open("POST", "api/upload");
+    for (const [k, v] of Object.entries(authHeaders(job.bucket))) xhr.setRequestHeader(k, v);
     xhr.send(fd);
   });
 }
@@ -1082,7 +1363,7 @@ document.addEventListener("dragover", (e) => {
   e.dataTransfer.dropEffect = "copy";
   clearDropTargets();
   if (tgt && tgt.closest("#content")) tgt.classList.add("drop-target");
-  $("#dropText").textContent = tgt && tgt.closest("#content") ? `Drop to upload to “${baseName(tgt.dataset.drop)}”` : `Drop files to upload to “${baseName(uploadTarget()) || "My Drive"}”`;
+  $("#dropText").textContent = tgt && tgt.closest("#content") ? `Drop to upload to “${baseName(tgt.dataset.drop)}”` : `Drop files to upload to “${baseName(uploadTarget()) || rootLabel()}”`;
 });
 document.addEventListener("dragenter", (e) => { if (isFileDrag(e) && !internalDrag) { dragDepth++; $("#dropOverlay").classList.add("on"); } });
 document.addEventListener("dragleave", (e) => { if (isFileDrag(e) && !internalDrag && --dragDepth <= 0) { dragDepth = 0; $("#dropOverlay").classList.remove("on"); clearDropTargets(); } });
@@ -1145,7 +1426,7 @@ function detailTarget() {
   if (items.length > 1) return { multi: items.length };
   if (items.length === 1) return items[0];
   if (state.search != null) return null;
-  return { folder: true, type: "folder", current: true, path: state.path, name: state.path ? baseName(state.path) : "My Drive" };
+  return { folder: true, type: "folder", current: true, path: state.path, name: state.path ? baseName(state.path) : rootLabel() };
 }
 const fullDate = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
 const row = (label, value, copy) => value == null || value === "" ? "" : copy
@@ -1169,7 +1450,7 @@ async function renderDetails() {
   $("#dTitle").title = t.name;
   const tt = TYPES[t.type];
   const thumb = t.type === "image"
-    ? `<img src="${fileUrl(t.path, true)}" alt="">`
+    ? `<img data-thumb="${esc(t.path)}" alt="">`
     : `<span class="ms ${tt.fill ? "fill" : ""}" style="color:${tt.color}">${tt.icon}</span>`;
   const actions = t.folder
     ? (t.current ? "" : `<button class="btn tonal" data-dact="open"><span class="ms">folder_open</span>Open</button><button class="btn outlined" data-dact="download"><span class="ms">download</span>Download</button>`)
@@ -1177,6 +1458,7 @@ async function renderDetails() {
   body.innerHTML = `<div class="d-thumb">${thumb}</div>${actions ? `<div class="d-actions">${actions}</div>` : ""}
     <h4>${t.folder ? "Folder" : "File"} details</h4><div id="dInfo"><div class="loading"><div class="spinner"></div></div></div>`;
   body._target = t;
+  hydrateThumbs(body);
 
   const ck = (t.folder ? "d:" : "f:") + t.path;
   let d = detailsCache.get(ck);
@@ -1193,8 +1475,8 @@ async function renderDetails() {
 
   const parent = parentOf(t.path);
   const loc = t.current && !t.path
-    ? esc(`s3://${BUCKET}/${ROOT}`)
-    : `<a href="#/${parent.split("/").map(encodeURIComponent).join("/")}" style="color:var(--accent);text-decoration:none;display:inline-flex;align-items:center;gap:6px"><span class="ms fill" style="font-size:18px">folder</span>${esc(parent || "My Drive")}</a>`;
+    ? esc(`s3://${state.bucket}/${state.root}`)
+    : `<a href="${esc(hashFor(state.bucket, parent))}" style="color:var(--accent);text-decoration:none;display:inline-flex;align-items:center;gap:6px"><span class="ms fill" style="font-size:18px">folder</span>${esc(parent || rootLabel())}</a>`;
   let html;
   if (d.folder) {
     html = row("Type", "Folder")
@@ -1298,9 +1580,11 @@ async function loadUsage() {
   } catch { $("#storageText").textContent = "Storage unavailable"; }
 }
 
-setDetails(state.details);
-load();
-loadUsage();
+(async () => {
+  try { CONFIG = await api("api/config", { bucket: "", creds: null }); } catch {}
+  setDetails(state.details);
+  load();
+})();
 </script>
 </body>
 </html>

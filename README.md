@@ -1,11 +1,13 @@
 # S3 Drive
 
-A small Python web server that lets you browse and manage an Amazon S3 bucket (or any S3-compatible storage) through a Google Drive-style interface.
+A small Python web server that lets you browse and manage Amazon S3 buckets (or any S3-compatible storage) through a Google Drive-style interface.
 
 It is a single Flask app (`app.py`) plus one HTML page (`templates/index.html`). There is no build step and no database.
 
 ## Features
 
+- **Any bucket:** switch buckets from the sidebar. The bucket and folder are in the page address (`/#/my-bucket/photos/2024`), so you can bookmark them
+- **Bring your own keys:** if the server has no AWS credentials, the page asks for them and keeps them in your browser
 - **Browse** folders in list or grid view, sort by name, date or size, and filter by file type
 - **Upload** files or whole folders with the New button or by dragging them onto the page, with a progress panel
 - **Organise:** create folders, rename, move (drag onto a folder or the folder path), delete
@@ -45,9 +47,12 @@ It is a single Flask app (`app.py`) plus one HTML page (`templates/index.html`).
    cp .env.example .env
    ```
 
-   Open `.env` and fill in at least `S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. See [Configuration](#configuration) for every setting.
+   Every setting is optional. You have two choices:
 
-   `.env` is listed in `.gitignore`, so your credentials are never committed.
+   - **Server credentials:** fill in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and optionally `S3_BUCKET` (the bucket that opens first). Everyone using the page acts with these keys, so also set `ALLOWED_BUCKETS` and a login (see [Running it for other people](#running-it-for-other-people)).
+   - **Browser credentials:** leave the keys empty. The page then asks each user for a bucket, region and access key when they first open it. See [Browser credentials](#browser-credentials).
+
+   See [Configuration](#configuration) for every setting. `.env` is listed in `.gitignore`, so your credentials are never committed.
 
 4. **Start the server**
 
@@ -63,13 +68,16 @@ The server reads settings from `.env` in the project folder when it starts. Real
 
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
-| `S3_BUCKET` | yes | | Name of the bucket to browse |
-| `AWS_ACCESS_KEY_ID` | yes* | | Access key |
-| `AWS_SECRET_ACCESS_KEY` | yes* | | Secret key |
+| `S3_BUCKET` | no | | Bucket that opens first. Any other bucket can be opened from the page |
+| `AWS_ACCESS_KEY_ID` | no* | | Server's access key. Leave empty to have the page ask each user for theirs |
+| `AWS_SECRET_ACCESS_KEY` | no* | | Server's secret key |
 | `AWS_SESSION_TOKEN` | no | | Only for temporary credentials |
-| `AWS_REGION` | no | looked up | Bucket region. On AWS the server looks up the bucket's real region at startup, so this is only a fallback |
-| `S3_ENDPOINT_URL` | no | AWS | Endpoint for S3-compatible storage (see below). Leave empty for AWS |
-| `S3_ROOT_PREFIX` | no | whole bucket | Limit the UI to one folder, e.g. `team/shared` |
+| `AWS_PROFILE` | no | | Use a named profile from `~/.aws` as the server's credentials |
+| `SERVER_CREDENTIALS` | no | off | Set to `auto` to use the standard AWS credential chain, e.g. an EC2/ECS IAM role |
+| `ALLOWED_BUCKETS` | no | any | Comma-separated buckets the **server's** credentials may open, e.g. `photos,backups`. Strongly recommended with server credentials |
+| `AWS_REGION` | no | looked up | Region fallback. On AWS the server looks up each bucket's real region, so this is only used when that lookup isn't allowed |
+| `S3_ENDPOINT_URL` | no | AWS | Endpoint for S3-compatible storage (see below), used with the server's credentials. Leave empty for AWS |
+| `S3_ROOT_PREFIX` | no | whole bucket | Limit the `S3_BUCKET` bucket to one folder, e.g. `team/shared` |
 | `HOST` | no | `127.0.0.1` | Address to listen on. Use `0.0.0.0` to allow other machines |
 | `PORT` | no | `8080` | Port to listen on |
 | `APP_USERNAME` / `APP_PASSWORD` | no | off | Turn on a login prompt (HTTP basic auth). Set both |
@@ -77,7 +85,37 @@ The server reads settings from `.env` in the project folder when it starts. Real
 | `DIRECT_LINKS` | no | `1` | Send previews and downloads straight from S3 instead of through the server. See [Large videos and downloads](#large-videos-and-downloads) |
 | `DIRECT_LINK_HOURS` | no | `6` | How long those direct links stay valid. Raise it if people watch videos longer than this in one sitting |
 
-\* Credentials can also come from anywhere boto3 normally looks: `~/.aws/credentials`, an `AWS_PROFILE`, or an IAM role on EC2/ECS/Lambda. In that case leave the two key lines out of `.env`.
+\* The server only uses AWS credentials you configure on purpose: the two key lines, `AWS_PROFILE`, or `SERVER_CREDENTIALS=auto`. It never silently picks up a default profile in `~/.aws/credentials`, so your personal keys on the same machine aren't exposed through the page by accident.
+
+### Browser credentials
+
+When the server has no credentials of its own, the page shows a **Connect to S3** dialog asking for:
+
+- bucket name
+- region (optional on AWS, where it's looked up when the key is allowed to)
+- access key ID and secret access key
+- under *Advanced*: a session token for temporary credentials, and an endpoint URL for MinIO, R2 and others
+
+How the keys are handled:
+
+- They're saved in that browser's **localStorage**, so each person uses their own keys and nothing is stored on the server.
+- The page sends them to the server in request headers on every call. The server uses them for that request and keeps them in memory only, never on disk or in logs.
+- Anyone with access to that browser profile can read them, and so could any malicious script that got onto the page. **Use an IAM access key limited to the buckets you need** (see [AWS permissions](#aws-permissions)), never your main or admin keys.
+- **Connection** in the sidebar (or the key icon at the top right) changes them, and **Forget saved keys** removes them from the browser.
+- An endpoint URL typed into the page must be `http(s)://` and can't point at cloud metadata addresses such as `169.254.169.254`.
+
+Even when the server has credentials, users can tick **Use my own AWS credentials** in the dialog to use theirs instead.
+
+### Bucket in the address bar
+
+The page address shows the bucket and folder, for example:
+
+```
+http://127.0.0.1:8080/#/my-bucket/photos/2024
+http://127.0.0.1:8080/#/my-bucket?q=invoice      (search)
+```
+
+Change the bucket there, through **Open bucket…** in the sidebar, or by clicking a recently used bucket. The address alone grants nothing: whoever opens it still needs credentials that can read that bucket.
 
 ### S3-compatible storage
 
@@ -95,7 +133,7 @@ Share links point at `S3_ENDPOINT_URL`, so they only work for people who can rea
 
 ## AWS permissions
 
-Give the credentials only what the app needs. This IAM policy covers every feature for one bucket; replace `your-bucket-name`:
+Give the credentials only what the app needs, whether they live in `.env` or in a browser. This IAM policy covers every feature for one bucket; replace `your-bucket-name`, and list more buckets in `Resource` if needed:
 
 ```json
 {
@@ -125,7 +163,7 @@ You do **not** need to change the bucket's CORS settings or make anything public
 
 The built-in server (`python app.py`) is fine for yourself on your own machine. To let others use it:
 
-1. **Turn on the login prompt** by setting `APP_USERNAME` and `APP_PASSWORD`. Without them, anyone who can reach the server has full read/write/delete access to the bucket.
+1. **Turn on the login prompt** by setting `APP_USERNAME` and `APP_PASSWORD`. With server credentials and no login, anyone who can reach the server has full read/write/delete access to every bucket those keys can reach. Set `ALLOWED_BUCKETS` too, so the keys can't be pointed at other buckets through the address bar.
 2. **Use a production server** instead of Flask's built-in one:
 
    ```bash
