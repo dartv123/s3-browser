@@ -1,0 +1,1305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S3 Drive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Google+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%230b57d0' d='M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z'/></svg>">
+<style>
+:root {
+  --bg: #f8fafd; --surface: #ffffff; --surface-2: #f0f4f9; --surface-3: #e9eef6;
+  --hover: rgba(68,71,70,.08); --text: #1f1f1f; --text-2: #444746; --text-3: #5e5e5e;
+  --border: #e0e3e7; --accent: #0b57d0; --accent-soft: #c2e7ff; --on-accent-soft: #001d35;
+  --selected: #c2e7ff; --shadow: 0 1px 3px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.1);
+  --shadow-lg: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3);
+  --folder: #444746; --danger: #b3261e; --snackbar: #303030;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1b; --surface: #131314; --surface-2: #282a2c; --surface-3: #282a2c;
+    --hover: rgba(227,227,227,.08); --text: #e3e3e3; --text-2: #c4c7c5; --text-3: #a8aaa9;
+    --border: #3c4043; --accent: #a8c7fa; --accent-soft: #004a77; --on-accent-soft: #c2e7ff;
+    --selected: #004a77; --folder: #c4c7c5; --danger: #f2b8b5; --snackbar: #e3e3e3;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Google Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--text); font-size: 14px; overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+.ms { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-size: 24px;
+  line-height: 1; display: inline-block; white-space: nowrap; direction: ltr; user-select: none;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24; }
+.ms.fill { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }
+.icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); flex: none; }
+.icon-btn:hover { background: var(--hover); }
+.icon-btn .ms { font-size: 22px; }
+
+/* ---------- layout ---------- */
+.app { display: grid; grid-template-columns: 256px 1fr; grid-template-rows: 64px 1fr; height: 100vh; }
+header { grid-column: 1 / -1; display: flex; align-items: center; padding: 8px 16px 8px 12px; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 8px; width: 232px; padding-left: 8px; flex: none; }
+.brand svg { width: 40px; height: 40px; }
+.brand span { font-size: 22px; color: var(--text-2); }
+.search { flex: 1; max-width: 720px; height: 48px; background: var(--surface-3); border-radius: 24px;
+  display: flex; align-items: center; padding: 0 4px; transition: background .15s, box-shadow .15s; }
+.search:focus-within { background: var(--surface); box-shadow: var(--shadow-lg); }
+.search input { flex: 1; border: 0; background: transparent; outline: none; font: inherit; font-size: 16px; color: var(--text); padding: 0 8px; min-width: 0; }
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.bucket-chip { padding: 6px 12px; border-radius: 16px; background: var(--surface-2); color: var(--text-2); font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+
+aside { padding: 8px 16px 16px 8px; overflow-y: auto; display: flex; flex-direction: column; }
+.new-btn { display: inline-flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px 0 16px; border-radius: 16px;
+  border: 0; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; font-size: 14px; font-weight: 500;
+  margin: 0 0 16px 4px; align-self: flex-start; transition: box-shadow .15s, background .15s; }
+.new-btn:hover { box-shadow: var(--shadow-lg); background: var(--surface-2); }
+.new-btn .ms { font-size: 24px; }
+.nav-item { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px 0 16px; border-radius: 16px;
+  cursor: pointer; color: var(--text); text-decoration: none; font-size: 14px; border: 0; background: transparent; width: 100%; text-align: left; }
+.nav-item:hover { background: var(--hover); }
+.nav-item.active { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 500; }
+.nav-item .ms { font-size: 20px; }
+.storage { margin-top: 16px; padding: 0 16px; color: var(--text-2); font-size: 13px; }
+.storage .bar { height: 4px; border-radius: 2px; background: var(--surface-3); margin: 8px 0; overflow: hidden; }
+.storage .bar i { display: block; height: 100%; width: 30%; background: var(--accent); border-radius: 2px; }
+
+main { background: var(--surface); border-radius: 16px; margin: 0 16px 16px 0; display: flex; min-width: 0; min-height: 0; position: relative; }
+.main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+/* details panel */
+.details { width: 340px; flex: none; border-left: 1px solid var(--border); display: none; flex-direction: column; min-height: 0; }
+.details.on { display: flex; }
+.details .d-head { display: flex; align-items: center; gap: 12px; padding: 16px 8px 8px 20px; min-height: 68px; }
+.details .d-head .d-title { flex: 1; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details .d-body { flex: 1; overflow-y: auto; padding: 4px 20px 24px; }
+.details .d-thumb { aspect-ratio: 4 / 3; border-radius: 12px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 16px; }
+.details .d-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.details .d-thumb .ms { font-size: 88px; }
+.details .d-actions { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.details h4 { font-size: 16px; font-weight: 400; margin: 8px 0 16px; }
+.details dl { margin: 0; }
+.details dt { font-size: 12px; color: var(--text-2); margin-top: 14px; }
+.details dd { margin: 2px 0 0; font-size: 14px; word-break: break-all; }
+.details dd.copyable { display: flex; align-items: flex-start; gap: 4px; }
+.details dd.copyable span { flex: 1; padding-top: 8px; }
+.details .d-empty { text-align: center; color: var(--text-2); padding: 40px 8px; }
+.details .d-empty .ms { font-size: 72px; color: var(--accent); opacity: .5; }
+.btn.tonal { background: var(--accent-soft); color: var(--on-accent-soft); padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; }
+.btn.tonal .ms { font-size: 18px; }
+.btn.outlined { border: 1px solid var(--text-3); color: var(--accent); padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; }
+.btn.outlined .ms { font-size: 18px; }
+.icon-btn.on { background: var(--accent-soft); color: var(--on-accent-soft); }
+
+/* share dialog */
+.dialog.share { max-width: 520px; }
+.share .sec { font-size: 16px; margin: 20px 0 8px; color: var(--text); }
+.share .access { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.share .access .ms.globe { width: 36px; height: 36px; border-radius: 50%; background: #c4eed0; color: #0f5223; display: flex; align-items: center; justify-content: center; font-size: 20px; flex: none; }
+.share .access .txt { flex: 1; }
+.share .access .txt small { display: block; color: var(--text-2); font-size: 12px; margin-top: 2px; }
+.share select { font: inherit; color: var(--text); background: transparent; border: 0; border-radius: 4px; padding: 6px 4px; cursor: pointer; font-weight: 500; }
+.share select:hover { background: var(--hover); }
+.share select option { background: var(--surface); }
+.share label.chk { display: flex; align-items: center; gap: 8px; color: var(--text-2); margin-top: 4px; cursor: pointer; }
+.share .link-box { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.share .link-box input { height: 40px; font-size: 13px; color: var(--text-2); }
+.share .warn { color: #b06000; font-size: 13px; margin-top: 8px; display: none; }
+.share .warn.on { display: block; }
+.share .btns { justify-content: space-between; }
+.main-head { padding: 12px 16px 0 24px; }
+.title-row { display: flex; align-items: center; min-height: 56px; gap: 4px; }
+.crumbs { display: flex; align-items: center; flex-wrap: nowrap; overflow: hidden; min-width: 0; flex: 1; }
+.crumb { font-size: 24px; padding: 4px 12px; border-radius: 20px; cursor: pointer; color: var(--text); white-space: nowrap;
+  border: 0; background: transparent; line-height: 32px; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.crumb:first-child { margin-left: -12px; }
+.crumb:hover { background: var(--hover); }
+.crumb.drop-target { background: var(--accent-soft); }
+.crumb-sep { color: var(--text-2); flex: none; }
+.view-toggle { display: flex; border: 1px solid var(--text-3); border-radius: 16px; overflow: hidden; height: 32px; flex: none; }
+.view-toggle button { border: 0; background: transparent; padding: 0 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; color: var(--text); }
+.view-toggle button .ms { font-size: 18px; }
+.view-toggle button.on { background: var(--accent-soft); color: var(--on-accent-soft); }
+.view-toggle button + button { border-left: 1px solid var(--text-3); }
+.view-toggle .check { display: none; }
+.view-toggle .on .check { display: inline-block; }
+
+.action-bar { display: flex; align-items: center; gap: 4px; height: 48px; margin: 4px 0 8px; }
+.chip { height: 32px; padding: 0 12px 0 16px; border-radius: 8px; border: 1px solid var(--text-3); background: transparent;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text-2); }
+.chip:hover { background: var(--hover); }
+.chip .ms { font-size: 18px; }
+.sel-bar { display: none; align-items: center; gap: 2px; background: var(--surface-2); border-radius: 24px; padding: 0 8px 0 4px; height: 48px; flex: 1; }
+.sel-bar .count { margin: 0 12px 0 4px; font-weight: 500; }
+.has-sel .sel-bar { display: flex; }
+.has-sel .filters { display: none; }
+.filters { display: flex; gap: 8px; align-items: center; }
+
+.content { flex: 1; overflow: auto; padding: 0 16px 24px 24px; position: relative; }
+.section-label { font-size: 14px; font-weight: 500; margin: 16px 0 12px; color: var(--text); }
+
+/* list view */
+table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.list th { text-align: left; font-weight: 500; color: var(--text); height: 48px; border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--surface); z-index: 1; padding: 0 8px; font-size: 14px; user-select: none; }
+.list th.sortable { cursor: pointer; }
+.list th.sortable:hover { color: var(--accent); }
+.list th .ms { font-size: 18px; vertical-align: middle; }
+.list td { height: 48px; border-bottom: 1px solid var(--border); padding: 0 8px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list tr.item { cursor: default; user-select: none; }
+.list tr.item:hover td { background: var(--hover); }
+.list tr.item.sel td { background: var(--selected); }
+.list tr.item.drop-target td { background: var(--accent-soft); }
+.list td.name { color: var(--text); font-weight: 500; }
+.list td.name .cell { display: flex; align-items: center; gap: 16px; overflow: hidden; }
+.list td.name .cell span.label { overflow: hidden; text-overflow: ellipsis; }
+.list td:first-child, .list th:first-child { padding-left: 12px; border-radius: 0; }
+.list .col-mod { width: 200px; } .list .col-size { width: 120px; } .list .col-act { width: 56px; }
+.list td.act { text-align: right; padding-right: 4px; }
+.list tr.item .act .icon-btn { visibility: hidden; }
+.list tr.item:hover .act .icon-btn, .list tr.item.sel .act .icon-btn { visibility: visible; }
+
+/* grid view */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.folder-card { height: 48px; background: var(--surface-2); border-radius: 12px; display: flex; align-items: center; padding: 0 4px 0 16px; gap: 14px;
+  cursor: default; user-select: none; font-weight: 500; }
+.folder-card:hover { background: var(--surface-3); filter: brightness(.97); }
+.folder-card.sel { background: var(--selected); }
+.folder-card.drop-target { background: var(--accent-soft); outline: 2px solid var(--accent); }
+.folder-card .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-card { background: var(--surface-2); border-radius: 12px; padding: 0 8px 8px; cursor: default; user-select: none; display: flex; flex-direction: column; }
+.file-card:hover { filter: brightness(.97); }
+.file-card.sel { background: var(--selected); }
+.file-card .top { display: flex; align-items: center; gap: 12px; height: 48px; padding-left: 8px; font-weight: 500; }
+.file-card .top .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-card .thumb { aspect-ratio: 4 / 3; border-radius: 8px; background: var(--surface); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.file-card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.file-card .thumb .ms { font-size: 64px; }
+.file-card .meta { font-size: 12px; color: var(--text-2); padding: 10px 8px 2px; }
+
+.ft { font-size: 24px; flex: none; }
+.ft.folder { color: var(--folder); }
+
+.empty { text-align: center; padding: 64px 16px; color: var(--text-2); }
+.empty .ms { font-size: 96px; color: var(--accent); opacity: .5; }
+.empty h2 { font-weight: 400; color: var(--text); margin: 16px 0 8px; font-size: 22px; }
+.loading { display: flex; justify-content: center; padding: 48px; }
+.spinner { width: 32px; height: 32px; border: 3px solid var(--surface-3); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* drop overlay */
+.drop-overlay { position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--accent-soft) 35%, transparent);
+  display: none; align-items: flex-end; justify-content: center; pointer-events: none; z-index: 5; }
+.drop-overlay.on { display: flex; }
+.drop-overlay .pill { background: var(--accent); color: var(--surface); padding: 12px 24px; border-radius: 24px; margin-bottom: 32px; display: flex; gap: 8px; align-items: center; font-weight: 500; }
+
+/* menus */
+.menu { position: fixed; z-index: 100; background: var(--surface); border-radius: 8px; box-shadow: var(--shadow-lg); padding: 8px 0; min-width: 240px; display: none; }
+@media (prefers-color-scheme: dark) { .menu { background: var(--surface-2); } }
+.menu.on { display: block; }
+.menu button { display: flex; align-items: center; gap: 16px; width: 100%; border: 0; background: transparent; padding: 0 16px; height: 36px; cursor: pointer; font-size: 14px; text-align: left; color: var(--text); }
+.menu button:hover { background: var(--hover); }
+.menu button .ms { font-size: 20px; color: var(--text-2); }
+.menu button.danger, .menu button.danger .ms { color: var(--danger); }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 8px 0; }
+
+/* dialogs */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 200; display: none; align-items: center; justify-content: center; padding: 16px; }
+.scrim.on { display: flex; }
+.dialog { background: var(--surface); border-radius: 28px; padding: 24px; width: 100%; max-width: 400px; box-shadow: var(--shadow-lg); }
+@media (prefers-color-scheme: dark) { .dialog { background: var(--surface-2); } }
+.dialog h3 { margin: 0 0 16px; font-weight: 400; font-size: 24px; }
+.dialog p { color: var(--text-2); margin: 0 0 8px; line-height: 1.5; word-break: break-word; }
+.dialog input { width: 100%; height: 56px; border: 1px solid var(--text-3); border-radius: 4px; padding: 0 16px; font: inherit; font-size: 16px; background: transparent; color: var(--text); outline: none; }
+.dialog input:focus { border: 2px solid var(--accent); padding: 0 15px; }
+.dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.btn { height: 40px; padding: 0 24px; border-radius: 20px; border: 0; cursor: pointer; font-weight: 500; background: transparent; color: var(--accent); }
+.btn:hover { background: var(--hover); }
+.btn.filled { background: var(--accent); color: var(--surface); }
+.btn.filled:hover { box-shadow: var(--shadow); filter: brightness(1.05); }
+.btn.filled.danger { background: var(--danger); }
+
+/* preview */
+.preview { position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 150; display: none; flex-direction: column; color: #fff; }
+.preview.on { display: flex; }
+.preview .bar { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 16px; flex: none; }
+.preview .bar .name { flex: 1; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .icon-btn { color: #fff; }
+.preview .icon-btn:hover { background: rgba(255,255,255,.12); }
+.preview .stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 72px 24px; position: relative; }
+.preview .stage img, .preview .stage video { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.preview .stage iframe { width: 100%; height: 100%; border: 0; background: #fff; border-radius: 4px; }
+.preview .stage pre { width: 100%; max-width: 960px; height: 100%; overflow: auto; margin: 0; background: #fff; color: #1f1f1f; padding: 24px 32px;
+  border-radius: 4px; font: 13px/1.55 ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.preview .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; background: rgba(0,0,0,.5); }
+.preview .nav.prev { left: 12px; } .preview .nav.next { right: 12px; }
+.no-preview { text-align: center; background: #3c4043; padding: 32px 48px; border-radius: 12px; }
+.no-preview .ms { font-size: 64px; }
+
+/* uploads panel */
+.uploads { position: fixed; right: 24px; bottom: 0; width: 360px; background: var(--surface); border-radius: 16px 16px 0 0; box-shadow: var(--shadow-lg); z-index: 120; display: none; overflow: hidden; }
+@media (prefers-color-scheme: dark) { .uploads { background: var(--surface-2); } }
+.uploads.on { display: block; }
+.uploads .head { display: flex; align-items: center; padding: 0 8px 0 20px; height: 56px; background: var(--surface-2); font-size: 16px; }
+@media (prefers-color-scheme: dark) { .uploads .head { background: var(--surface-3); filter: brightness(1.2); } }
+.uploads .head span { flex: 1; }
+.uploads .body { max-height: 260px; overflow-y: auto; }
+.uploads.min .body { display: none; }
+.uploads .row { display: flex; align-items: center; gap: 12px; padding: 0 16px 0 20px; height: 48px; }
+.uploads .row .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uploads .row .ok { color: #1e8e3e; } .uploads .row .err { color: var(--danger); }
+.ring { width: 24px; height: 24px; flex: none; }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .track { stroke: var(--surface-3); }
+.ring .val { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset .2s; }
+
+/* snackbar */
+.snackbar { position: fixed; left: 24px; bottom: 24px; background: var(--snackbar); color: var(--surface); padding: 14px 16px; border-radius: 4px;
+  box-shadow: var(--shadow-lg); z-index: 300; display: flex; gap: 16px; align-items: center; max-width: 560px;
+  transform: translateY(120px); transition: transform .2s; }
+.snackbar.on { transform: none; }
+
+.fab { display: none; }
+
+/* responsive */
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; }
+  aside { display: none; }
+  .brand { width: auto; } .brand span { display: none; }
+  .bucket-chip { display: none; }
+  main { margin: 0 8px 8px; }
+  .main-head { padding: 8px 8px 0 16px; }
+  .content { padding: 0 8px 96px 16px; }
+  .crumb { font-size: 20px; }
+  .list .col-mod { width: 0; display: none; } .list td.mod { display: none; }
+  .view-toggle .check, .view-toggle .label-txt { display: none !important; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .fab { display: flex; position: fixed; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 16px; border: 0;
+    background: var(--accent-soft); color: var(--on-accent-soft); box-shadow: var(--shadow-lg); align-items: center; justify-content: center; z-index: 50; cursor: pointer; }
+  .uploads { right: 0; left: 0; width: auto; }
+  .details { position: absolute; inset: 0; width: auto; background: var(--surface); border-radius: 16px; border: 0; z-index: 6; }
+  .preview .stage { padding: 0 8px 16px; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#0b57d0" d="M6 12a4 4 0 0 1 4-4h9.2a4 4 0 0 1 2.8 1.2L25 12h13a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z"/>
+        <path fill="#4285f4" d="M6 18h36v18a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z"/>
+        <path fill="#fff" d="M18 27.5a4 4 0 0 1 3.9-3.5 5.5 5.5 0 0 1 10.3 1.6A3.3 3.3 0 0 1 31.6 32H19.5a3.6 3.6 0 0 1-1.5-4.5z"/>
+      </svg>
+      <span>S3 Drive</span>
+    </div>
+    <form class="search" id="searchForm" autocomplete="off">
+      <button type="submit" class="icon-btn" title="Search"><span class="ms">search</span></button>
+      <input id="searchInput" placeholder="Search in bucket" aria-label="Search">
+      <button type="button" class="icon-btn" id="searchClear" title="Clear search" style="visibility:hidden"><span class="ms">close</span></button>
+    </form>
+    <div class="header-right">
+      <span class="bucket-chip" title="Bucket">s3://{{ bucket }}/{{ root }}</span>
+      <button class="icon-btn" id="refreshBtn" title="Refresh"><span class="ms">refresh</span></button>
+    </div>
+  </header>
+
+  <aside>
+    <button class="new-btn" id="newBtn"><span class="ms">add</span>New</button>
+    <button class="nav-item active" id="navHome"><span class="ms">cloud</span>My Drive</button>
+    <div class="storage" id="storage">
+      <div class="bar"><i id="storageBar" style="width:0"></i></div>
+      <div id="storageText">Calculating storage…</div>
+    </div>
+  </aside>
+
+  <main id="main">
+   <div class="main-col">
+    <div class="main-head">
+      <div class="title-row">
+        <div class="crumbs" id="crumbs"></div>
+        <div class="view-toggle" role="group" aria-label="Layout">
+          <button id="viewList" title="List layout"><span class="ms check">check</span><span class="ms">reorder</span></button>
+          <button id="viewGrid" title="Grid layout"><span class="ms check">check</span><span class="ms">grid_view</span></button>
+        </div>
+        <button class="icon-btn" id="detailsBtn" title="View details"><span class="ms">info</span></button>
+      </div>
+      <div class="action-bar" id="actionBar">
+        <div class="filters">
+          <button class="chip" id="typeChip"><span id="typeChipLabel">Type</span><span class="ms">arrow_drop_down</span></button>
+        </div>
+        <div class="sel-bar">
+          <button class="icon-btn" id="selClear" title="Clear selection"><span class="ms">close</span></button>
+          <span class="count" id="selCount">0 selected</span>
+          <button class="icon-btn" id="selShare" title="Share"><span class="ms">person_add</span></button>
+          <button class="icon-btn" id="selDownload" title="Download"><span class="ms">download</span></button>
+          <button class="icon-btn" id="selRename" title="Rename"><span class="ms">drive_file_rename_outline</span></button>
+          <button class="icon-btn" id="selMove" title="Move"><span class="ms">drive_file_move</span></button>
+          <button class="icon-btn" id="selDelete" title="Delete"><span class="ms">delete</span></button>
+          <button class="icon-btn" id="selCopyKey" title="Copy S3 URI"><span class="ms">link</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="content" id="content"></div>
+   </div>
+    <section class="details" id="details" aria-label="Details">
+      <div class="d-head">
+        <span id="dIcon"></span>
+        <span class="d-title" id="dTitle"></span>
+        <button class="icon-btn" id="dClose" title="Close details"><span class="ms">close</span></button>
+      </div>
+      <div class="d-body" id="dBody"></div>
+    </section>
+    <div class="drop-overlay" id="dropOverlay"><div class="pill"><span class="ms">upload</span><span id="dropText">Drop files to upload</span></div></div>
+  </main>
+</div>
+
+<button class="fab" id="fab" title="New"><span class="ms">add</span></button>
+
+<input type="file" id="fileInput" multiple hidden>
+<input type="file" id="folderInput" webkitdirectory multiple hidden>
+
+<div class="menu" id="newMenu">
+  <button data-act="newFolder"><span class="ms">create_new_folder</span>New folder</button>
+  <hr>
+  <button data-act="uploadFile"><span class="ms">upload_file</span>File upload</button>
+  <button data-act="uploadFolder"><span class="ms">drive_folder_upload</span>Folder upload</button>
+</div>
+<div class="menu" id="ctxMenu"></div>
+<div class="menu" id="typeMenu"></div>
+
+<div class="scrim" id="dialogScrim">
+  <form class="dialog" id="dialog" autocomplete="off">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgText"></p>
+    <input id="dlgInput">
+    <div class="btns">
+      <button type="button" class="btn" id="dlgCancel">Cancel</button>
+      <button type="submit" class="btn filled" id="dlgOk">OK</button>
+    </div>
+  </form>
+</div>
+
+<div class="scrim" id="shareScrim">
+  <div class="dialog share" role="dialog" aria-labelledby="shTitle">
+    <h3 id="shTitle">Share</h3>
+    <div class="sec">General access</div>
+    <div class="access">
+      <span class="ms globe">public</span>
+      <div class="txt">
+        <strong>Anyone with the link</strong>
+        <small>Can view and download this file until the link expires. No sign-in needed.</small>
+      </div>
+    </div>
+    <div class="access">
+      <span class="ms globe" style="background:var(--surface-2);color:var(--text-2)">schedule</span>
+      <div class="txt">Link expires after<small id="shExpAt">&nbsp;</small></div>
+      <select id="shExpires">
+        <option value="3600">1 hour</option>
+        <option value="21600">6 hours</option>
+        <option value="86400" selected>1 day</option>
+        <option value="259200">3 days</option>
+        <option value="604800">7 days (max)</option>
+      </select>
+    </div>
+    <label class="chk"><input type="checkbox" id="shDownload"> Download the file instead of opening it in the browser</label>
+    <div class="link-box"><input id="shUrl" readonly aria-label="Share link" placeholder="Creating link…"></div>
+    <div class="warn" id="shWarn"></div>
+    <div class="btns">
+      <button type="button" class="btn outlined" id="shCopy"><span class="ms">link</span>Copy link</button>
+      <button type="button" class="btn filled" id="shDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="preview" id="preview">
+  <div class="bar">
+    <button class="icon-btn" id="pvClose" title="Close"><span class="ms">arrow_back</span></button>
+    <span class="ft ms" id="pvIcon"></span>
+    <span class="name" id="pvName"></span>
+    <button class="icon-btn" id="pvOpen" title="Open in new tab"><span class="ms">open_in_new</span></button>
+    <button class="icon-btn" id="pvDownload" title="Download"><span class="ms">download</span></button>
+  </div>
+  <div class="stage" id="pvStage"></div>
+</div>
+
+<div class="uploads" id="uploads">
+  <div class="head">
+    <span id="upTitle">Uploading</span>
+    <button class="icon-btn" id="upMin" title="Minimize"><span class="ms">expand_more</span></button>
+    <button class="icon-btn" id="upClose" title="Close"><span class="ms">close</span></button>
+  </div>
+  <div class="body" id="upBody"></div>
+</div>
+
+<div class="snackbar" id="snackbar"></div>
+
+<script>
+const BUCKET = {{ bucket|tojson }};
+const ROOT = {{ root|tojson }};
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+const state = {
+  path: "", search: null, folders: [], files: [], view: lsGet("view", "list"),
+  sort: { key: "name", dir: 1 }, sel: new Set(), anchor: null, type: "all", loading: false,
+  details: lsGet("details", "0") === "1",
+};
+
+/* ---------------- file types ---------------- */
+const TYPES = {
+  folder:  { icon: "folder", color: "var(--folder)", fill: true, label: "Folders" },
+  image:   { icon: "image", color: "#d93025", fill: true, label: "Images", ext: "png jpg jpeg gif webp bmp svg ico avif heic tif tiff" },
+  video:   { icon: "movie", color: "#d93025", fill: true, label: "Videos", ext: "mp4 webm mov mkv avi m4v ogv" },
+  audio:   { icon: "headphones", color: "#d93025", fill: false, label: "Audio", ext: "mp3 wav ogg flac m4a aac opus" },
+  pdf:     { icon: "picture_as_pdf", color: "#d93025", fill: true, label: "PDFs", ext: "pdf" },
+  doc:     { icon: "description", color: "#4285f4", fill: true, label: "Documents", ext: "doc docx odt rtf pages" },
+  sheet:   { icon: "table_chart", color: "#0f9d58", fill: true, label: "Spreadsheets", ext: "xls xlsx csv tsv ods numbers" },
+  slides:  { icon: "slideshow", color: "#f4b400", fill: true, label: "Presentations", ext: "ppt pptx odp key" },
+  archive: { icon: "folder_zip", color: "#5f6368", fill: true, label: "Archives", ext: "zip tar gz tgz bz2 xz 7z rar" },
+  code:    { icon: "code", color: "#1a73e8", fill: false, label: "Code", ext: "js ts jsx tsx py rb go rs java c h cpp cs php sh html css scss json yaml yml toml xml sql ini" },
+  text:    { icon: "article", color: "#4285f4", fill: true, label: "Text", ext: "txt md log rst conf env" },
+  other:   { icon: "draft", color: "#5f6368", fill: true, label: "Other" },
+};
+const EXT_MAP = {};
+for (const [k, t] of Object.entries(TYPES)) (t.ext || "").split(" ").filter(Boolean).forEach((e) => (EXT_MAP[e] = k));
+const extOf = (n) => (n.includes(".") ? n.split(".").pop().toLowerCase() : "");
+const typeOf = (n) => EXT_MAP[extOf(n)] || "other";
+const iconHtml = (type, extra = "") => {
+  const t = TYPES[type];
+  return `<span class="ms ft ${t.fill ? "fill" : ""} ${type === "folder" ? "folder" : ""} ${extra}" style="color:${t.color}">${t.icon}</span>`;
+};
+
+/* ---------------- formatting ---------------- */
+function fmtSize(b) {
+  if (b == null) return "—";
+  const u = ["bytes", "KB", "MB", "GB", "TB", "PB"];
+  let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return i === 0 ? `${b} bytes` : `${b.toFixed(b < 10 ? 1 : 0)} ${u[i]}`;
+}
+function fmtDate(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
+const fileUrl = (p, inline) => `api/file?path=${encodeURIComponent(p)}${inline ? "&inline=1" : ""}`;
+const parentOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+const baseName = (p) => p.slice(p.lastIndexOf("/") + 1);
+const joinPath = (a, b) => (a ? `${a}/${b}` : b);
+
+/* ---------------- API ---------------- */
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts.body && !(opts.body instanceof FormData)
+    ? { ...opts, method: opts.method || "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.body) }
+    : opts);
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw new Error(data?.error || `${res.status} ${res.statusText}`);
+  return data;
+}
+
+/* ---------------- routing ---------------- */
+function parseHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith("search/")) return { search: h.slice(7), path: "" };
+  return { search: null, path: h.replace(/^\/+|\/+$/g, "") };
+}
+function navigate(path) { location.hash = "/" + path.split("/").map(encodeURIComponent).join("/"); }
+window.addEventListener("hashchange", load);
+
+async function load() {
+  const r = parseHash();
+  state.path = r.path; state.search = r.search; state.sel.clear(); state.anchor = null;
+  detailsCache.clear();
+  $("#searchInput").value = r.search || "";
+  $("#searchClear").style.visibility = r.search ? "visible" : "hidden";
+  $("#navHome").classList.toggle("active", !r.search && !r.path);
+  renderCrumbs();
+  state.loading = true; render();
+  try {
+    const data = r.search != null
+      ? await api(`api/search?q=${encodeURIComponent(r.search)}`)
+      : await api(`api/list?path=${encodeURIComponent(r.path)}`);
+    // ignore stale responses
+    const now = parseHash();
+    if (now.path !== r.path || now.search !== r.search) return;
+    state.folders = data.folders; state.files = data.files;
+  } catch (e) {
+    state.folders = []; state.files = [];
+    toast(`Couldn't load: ${e.message}`);
+  }
+  state.loading = false;
+  render();
+}
+async function refresh() {
+  const keep = new Set(state.sel);
+  await load();
+  for (const k of keep) if (findItem(k)) state.sel.add(k);
+  render();
+}
+
+/* ---------------- rendering ---------------- */
+function renderCrumbs() {
+  const el = $("#crumbs");
+  if (state.search != null) {
+    el.innerHTML = `<button class="crumb" data-path="">Search results</button>`;
+    return;
+  }
+  const parts = state.path ? state.path.split("/") : [];
+  let html = `<button class="crumb" data-path="" data-drop="">My Drive</button>`;
+  // collapse long trails
+  const start = parts.length > 3 ? parts.length - 2 : 0;
+  if (start > 0) html += `<span class="ms crumb-sep">chevron_right</span><button class="crumb" data-path="${esc(parts.slice(0, start).join("/"))}">…</button>`;
+  for (let i = start; i < parts.length; i++) {
+    const p = parts.slice(0, i + 1).join("/");
+    html += `<span class="ms crumb-sep">chevron_right</span><button class="crumb" data-path="${esc(p)}" data-drop="${esc(p)}" title="${esc(parts[i])}">${esc(parts[i])}</button>`;
+  }
+  el.innerHTML = html;
+}
+$("#crumbs").addEventListener("click", (e) => {
+  const c = e.target.closest(".crumb");
+  if (c) navigate(c.dataset.path);
+});
+
+function itemKey(it) { return (it.folder ? "d:" : "f:") + it.path; }
+function allItems() {
+  const filt = (type) => state.type === "all" || state.type === type;
+  const folders = state.folders.map((f) => ({ ...f, folder: true, type: "folder" })).filter(() => filt("folder"));
+  const files = state.files.map((f) => ({ ...f, folder: false, type: typeOf(f.name) })).filter((f) => filt(f.type));
+  const { key, dir } = state.sort;
+  const cmp = (a, b) => {
+    let r = 0;
+    if (key === "size") r = (a.size ?? -1) - (b.size ?? -1);
+    else if (key === "modified") r = (a.modified || "").localeCompare(b.modified || "");
+    if (r === 0) r = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    return r * dir;
+  };
+  folders.sort((a, b) => (key === "name" ? cmp(a, b) : a.name.localeCompare(b.name, undefined, { numeric: true })));
+  files.sort(cmp);
+  return [...folders, ...files];
+}
+function findItem(k) { return allItems().find((it) => itemKey(it) === k); }
+
+function render() {
+  const c = $("#content");
+  $("#viewList").classList.toggle("on", state.view === "list");
+  $("#viewGrid").classList.toggle("on", state.view === "grid");
+  $("#typeChipLabel").textContent = state.type === "all" ? "Type" : TYPES[state.type].label;
+  if (state.loading) { c.innerHTML = `<div class="loading"><div class="spinner"></div></div>`; updateSelBar(); return; }
+  const items = allItems();
+  if (!items.length) {
+    c.innerHTML = state.search != null
+      ? `<div class="empty"><span class="ms">search_off</span><h2>No results</h2><div>Nothing in this bucket matches “${esc(state.search)}”.</div></div>`
+      : `<div class="empty"><span class="ms">cloud_upload</span><h2>Drop files here</h2><div>or use the “New” button.</div></div>`;
+    updateSelBar(); return;
+  }
+  c.innerHTML = state.view === "list" ? renderList(items) : renderGrid(items);
+  updateSelBar();
+}
+
+function sortHead(key, label, cls) {
+  const on = state.sort.key === key;
+  const arrow = on ? `<span class="ms">${state.sort.dir > 0 ? "arrow_upward" : "arrow_downward"}</span>` : "";
+  return `<th class="sortable ${cls}" data-sort="${key}">${label} ${arrow}</th>`;
+}
+function rowAttrs(it) {
+  const k = itemKey(it);
+  return `data-key="${esc(k)}" draggable="true" ${it.folder ? `data-drop="${esc(it.path)}"` : ""} class="item ${state.sel.has(k) ? "sel" : ""}"`;
+}
+function renderList(items) {
+  const showLoc = state.search != null;
+  let html = `<table class="list"><thead><tr>${sortHead("name", "Name", "")}${showLoc ? `<th class="col-mod">Location</th>` : ""}${sortHead("modified", "Last modified", "col-mod")}${sortHead("size", "File size", "col-size")}<th class="col-act"></th></tr></thead><tbody>`;
+  for (const it of items) {
+    const loc = parentOf(it.path) || "My Drive";
+    html += `<tr ${rowAttrs(it)}>
+      <td class="name"><div class="cell">${iconHtml(it.type)}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span></div></td>
+      ${showLoc ? `<td class="mod" title="${esc(loc)}">${esc(loc)}</td>` : ""}
+      <td class="mod">${it.folder ? "—" : fmtDate(it.modified)}</td>
+      <td>${it.folder ? "—" : fmtSize(it.size)}</td>
+      <td class="act"><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></td>
+    </tr>`;
+  }
+  return html + `</tbody></table>`;
+}
+function renderGrid(items) {
+  const folders = items.filter((i) => i.folder), files = items.filter((i) => !i.folder);
+  let html = "";
+  if (folders.length) {
+    html += `<div class="section-label">Folders</div><div class="grid">`;
+    for (const it of folders) html += `<div ${rowAttrs(it).replace('class="item', 'class="item folder-card')}>${iconHtml("folder")}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></div>`;
+    html += `</div>`;
+  }
+  if (files.length) {
+    html += `<div class="section-label">Files</div><div class="grid">`;
+    for (const it of files) {
+      const t = TYPES[it.type];
+      const thumb = it.type === "image" && it.size < 20 * 1024 * 1024
+        ? `<img loading="lazy" src="${fileUrl(it.path, true)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ms fill',style:'color:${t.color}',textContent:'${t.icon}'}))">`
+        : `<span class="ms ${t.fill ? "fill" : ""}" style="color:${t.color}">${t.icon}</span>`;
+      html += `<div ${rowAttrs(it).replace('class="item', 'class="item file-card')}>
+        <div class="top">${iconHtml(it.type)}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></div>
+        <div class="thumb">${thumb}</div>
+        <div class="meta">${fmtSize(it.size)} · ${fmtDate(it.modified)}</div>
+      </div>`;
+    }
+    html += `</div>`;
+  }
+  return html;
+}
+
+function updateSelBar() {
+  const n = state.sel.size;
+  $("#actionBar").classList.toggle("has-sel", n > 0);
+  $("#selCount").textContent = `${n} selected`;
+  $("#selRename").style.display = n === 1 ? "" : "none";
+  $("#selShare").style.display = n === 1 && [...state.sel][0].startsWith("f:") ? "" : "none";
+  document.querySelectorAll("#content .item").forEach((el) => el.classList.toggle("sel", state.sel.has(el.dataset.key)));
+  scheduleDetails();
+}
+const selectedItems = () => [...state.sel].map(findItem).filter(Boolean);
+
+/* ---------------- selection & open ---------------- */
+$("#content").addEventListener("click", (e) => {
+  const th = e.target.closest("th.sortable");
+  if (th) {
+    const k = th.dataset.sort;
+    state.sort = state.sort.key === k ? { key: k, dir: -state.sort.dir } : { key: k, dir: 1 };
+    render(); return;
+  }
+  const el = e.target.closest(".item");
+  if (!el) { state.sel.clear(); updateSelBar(); return; }
+  const k = el.dataset.key;
+  if (e.target.closest(".more")) {
+    if (!state.sel.has(k)) { state.sel.clear(); state.sel.add(k); updateSelBar(); }
+    const r = e.target.closest(".more").getBoundingClientRect();
+    openCtx(r.left, r.bottom); return;
+  }
+  if (e.shiftKey && state.anchor) {
+    const keys = [...document.querySelectorAll("#content .item")].map((x) => x.dataset.key);
+    const a = keys.indexOf(state.anchor), b = keys.indexOf(k);
+    if (!(e.ctrlKey || e.metaKey)) state.sel.clear();
+    keys.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => state.sel.add(x));
+  } else if (e.ctrlKey || e.metaKey) {
+    state.sel.has(k) ? state.sel.delete(k) : state.sel.add(k);
+    state.anchor = k;
+  } else {
+    state.sel.clear(); state.sel.add(k); state.anchor = k;
+  }
+  updateSelBar();
+});
+$("#content").addEventListener("dblclick", (e) => {
+  const el = e.target.closest(".item");
+  if (el && !e.target.closest(".more")) openItem(findItem(el.dataset.key));
+});
+// single-tap open on touch devices
+let lastTap = 0;
+$("#content").addEventListener("touchend", (e) => {
+  const el = e.target.closest(".item");
+  if (!el || e.target.closest(".more")) return;
+  const now = Date.now();
+  if (now - lastTap < 350) { e.preventDefault(); openItem(findItem(el.dataset.key)); }
+  lastTap = now;
+});
+function openItem(it) {
+  if (!it) return;
+  if (it.folder) navigate(it.path); else openPreview(it);
+}
+
+/* ---------------- context menu ---------------- */
+function openCtx(x, y) {
+  const items = selectedItems();
+  if (!items.length) return;
+  const one = items.length === 1 ? items[0] : null;
+  const m = $("#ctxMenu");
+  m.innerHTML = `
+    ${one ? `<button data-act="open"><span class="ms">${one.folder ? "folder_open" : "visibility"}</span>${one.folder ? "Open" : "Preview"}</button>` : ""}
+    ${one && state.search != null ? `<button data-act="locate"><span class="ms">folder_open</span>Show file location</button>` : ""}
+    <button data-act="download"><span class="ms">download</span>Download</button>
+    ${one && !one.folder ? `<button data-act="share"><span class="ms">person_add</span>Share</button>` : ""}
+    <button data-act="details"><span class="ms">info</span>View details</button>
+    ${one ? `<button data-act="rename"><span class="ms">drive_file_rename_outline</span>Rename</button>` : ""}
+    <button data-act="move"><span class="ms">drive_file_move</span>Move</button>
+    <button data-act="copyKey"><span class="ms">link</span>Copy S3 URI</button>
+    <hr>
+    <button data-act="delete" class="danger"><span class="ms">delete</span>Delete</button>`;
+  showMenu(m, x, y);
+}
+$("#content").addEventListener("contextmenu", (e) => {
+  const el = e.target.closest(".item");
+  if (!el) return;
+  e.preventDefault();
+  if (!state.sel.has(el.dataset.key)) { state.sel.clear(); state.sel.add(el.dataset.key); state.anchor = el.dataset.key; updateSelBar(); }
+  openCtx(e.clientX, e.clientY);
+});
+$("#ctxMenu").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  hideMenus();
+  const items = selectedItems();
+  ({
+    open: () => openItem(items[0]),
+    locate: () => navigate(parentOf(items[0].path)),
+    download: () => downloadItems(items),
+    share: () => openShare(items[0]),
+    details: () => setDetails(true),
+    rename: () => renameItem(items[0]),
+    move: () => moveItemsPrompt(items),
+    copyKey: () => copyKeys(items),
+    delete: () => deleteItems(items),
+  })[b.dataset.act]?.();
+});
+
+function showMenu(m, x, y) {
+  hideMenus();
+  m.classList.add("on");
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+  m.style.top = Math.max(8, y + r.height > innerHeight - 8 ? y - r.height : y) + "px";
+}
+function hideMenus() { document.querySelectorAll(".menu.on").forEach((m) => m.classList.remove("on")); }
+document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) hideMenus(); });
+window.addEventListener("blur", hideMenus);
+window.addEventListener("resize", hideMenus);
+
+/* new menu */
+function openNewMenu(e) {
+  e.stopPropagation();
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu($("#newMenu"), r.left, r.top + (r.top > innerHeight / 2 ? -8 : r.height + 4));
+}
+$("#newBtn").addEventListener("click", openNewMenu);
+$("#fab").addEventListener("click", openNewMenu);
+$("#newMenu").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  hideMenus();
+  if (b.dataset.act === "newFolder") newFolder();
+  if (b.dataset.act === "uploadFile") $("#fileInput").click();
+  if (b.dataset.act === "uploadFolder") $("#folderInput").click();
+});
+
+/* type filter */
+$("#typeChip").addEventListener("click", (e) => {
+  const m = $("#typeMenu");
+  m.innerHTML = `<button data-type="all"><span class="ms">filter_alt_off</span>All types</button><hr>` +
+    Object.entries(TYPES).map(([k, t]) => `<button data-type="${k}"><span class="ms ${t.fill ? "fill" : ""}" style="color:${t.color}">${t.icon}</span>${t.label}</button>`).join("");
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(m, r.left, r.bottom + 4);
+});
+$("#typeMenu").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  hideMenus(); state.type = b.dataset.type; state.sel.clear(); render();
+});
+
+/* ---------------- dialogs ---------------- */
+function dialog({ title, text = "", input = null, ok = "OK", danger = false, selectBase = false }) {
+  return new Promise((resolve) => {
+    $("#dlgTitle").textContent = title;
+    $("#dlgText").textContent = text;
+    $("#dlgText").style.display = text ? "" : "none";
+    const inp = $("#dlgInput");
+    inp.style.display = input == null ? "none" : "";
+    inp.value = input ?? "";
+    $("#dlgOk").textContent = ok;
+    $("#dlgOk").classList.toggle("danger", danger);
+    $("#dialogScrim").classList.add("on");
+    setTimeout(() => {
+      if (input != null) {
+        inp.focus();
+        const dot = inp.value.lastIndexOf(".");
+        inp.setSelectionRange(0, selectBase && dot > 0 ? dot : inp.value.length);
+      } else $("#dlgOk").focus();
+    });
+    const done = (v) => {
+      $("#dialogScrim").classList.remove("on");
+      $("#dialog").onsubmit = $("#dlgCancel").onclick = $("#dialogScrim").onmousedown = null;
+      resolve(v);
+    };
+    $("#dialog").onsubmit = (e) => { e.preventDefault(); done(input == null ? true : inp.value.trim()); };
+    $("#dlgCancel").onclick = () => done(null);
+    $("#dialogScrim").onmousedown = (e) => { if (e.target === $("#dialogScrim")) done(null); };
+  });
+}
+const dialogOpen = () => $("#dialogScrim").classList.contains("on");
+
+/* ---------------- actions ---------------- */
+async function newFolder() {
+  const name = await dialog({ title: "New folder", input: "Untitled folder", ok: "Create" });
+  if (!name) return;
+  if (name.includes("/")) return toast("Folder names can't contain “/”");
+  try {
+    await api("api/folder", { body: { path: state.search != null ? "" : state.path, name } });
+    toast(`Created “${name}”`); refresh();
+  } catch (e) { toast(e.message); }
+}
+async function renameItem(it) {
+  const name = await dialog({ title: "Rename", input: it.name, ok: "OK", selectBase: !it.folder });
+  if (!name || name === it.name) return;
+  if (name.includes("/")) return toast("Names can't contain “/”");
+  const busy = toast("Renaming…", 0);
+  try {
+    await api("api/move", { body: { path: it.path, folder: it.folder, dest: joinPath(parentOf(it.path), name) } });
+    toast(`Renamed to “${name}”`); refresh();
+  } catch (e) { toast(e.message); }
+}
+async function moveItems(items, destFolder) {
+  items = items.filter((it) => parentOf(it.path) !== destFolder && !(it.folder && (destFolder === it.path || destFolder.startsWith(it.path + "/"))));
+  if (!items.length) return;
+  toast(`Moving ${items.length} item${items.length > 1 ? "s" : ""}…`, 0);
+  try {
+    for (const it of items) await api("api/move", { body: { path: it.path, folder: it.folder, dest: joinPath(destFolder, it.name) } });
+    toast(`Moved ${items.length} item${items.length > 1 ? "s" : ""} to “${destFolder || "My Drive"}”`);
+  } catch (e) { toast(e.message); }
+  refresh();
+}
+async function moveItemsPrompt(items) {
+  const dest = await dialog({ title: `Move ${items.length > 1 ? items.length + " items" : "“" + items[0].name + "”"}`,
+    text: "Destination folder path (blank = My Drive). Tip: you can also drag items onto a folder or the breadcrumb.",
+    input: state.path, ok: "Move" });
+  if (dest == null) return;
+  moveItems(items, dest.replace(/^\/+|\/+$/g, ""));
+}
+async function deleteItems(items) {
+  const hasFolder = items.some((i) => i.folder);
+  const what = items.length === 1 ? `“${items[0].name}”` : `${items.length} items`;
+  const ok = await dialog({ title: `Delete ${what}?`, danger: true, ok: "Delete forever",
+    text: `This permanently deletes ${what}${hasFolder ? " including everything inside folders" : ""} from the bucket. S3 has no trash unless versioning is enabled.` });
+  if (!ok) return;
+  toast("Deleting…", 0);
+  try {
+    const r = await api("api/delete", { body: { items: items.map((i) => ({ path: i.path, folder: i.folder })) } });
+    toast(`Deleted ${what}`);
+  } catch (e) { toast(e.message); }
+  refresh();
+}
+function downloadItems(items) {
+  if (items.length === 1 && !items[0].folder) {
+    const a = document.createElement("a");
+    a.href = fileUrl(items[0].path); a.download = items[0].name; a.click();
+    return;
+  }
+  const q = new URLSearchParams();
+  items.forEach((i) => { q.append("path", i.path); if (i.folder) q.append("folder", i.path); });
+  q.set("name", items.length === 1 ? items[0].name : `${BUCKET}-download`);
+  toast("Preparing zip…");
+  location.href = `api/zip?${q}`;
+}
+function copyKeys(items) {
+  const txt = items.map((i) => `s3://${BUCKET}/${ROOT}${i.path}${i.folder ? "/" : ""}`).join("\n");
+  navigator.clipboard?.writeText(txt).then(() => toast("Copied S3 URI"), () => toast(txt));
+}
+
+$("#selClear").onclick = () => { state.sel.clear(); updateSelBar(); };
+$("#selDownload").onclick = () => downloadItems(selectedItems());
+$("#selShare").onclick = () => openShare(selectedItems()[0]);
+$("#selRename").onclick = () => renameItem(selectedItems()[0]);
+$("#selMove").onclick = () => moveItemsPrompt(selectedItems());
+$("#selDelete").onclick = () => deleteItems(selectedItems());
+$("#selCopyKey").onclick = () => copyKeys(selectedItems());
+$("#refreshBtn").onclick = () => { refresh(); loadUsage(); };
+$("#navHome").onclick = () => navigate("");
+$("#viewList").onclick = () => { state.view = "list"; lsSet("view", "list"); render(); };
+$("#viewGrid").onclick = () => { state.view = "grid"; lsSet("view", "grid"); render(); };
+
+/* search */
+$("#searchForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("#searchInput").value.trim();
+  location.hash = q ? "search/" + encodeURIComponent(q) : "/";
+});
+$("#searchInput").addEventListener("input", () => { $("#searchClear").style.visibility = $("#searchInput").value ? "visible" : "hidden"; });
+$("#searchClear").onclick = () => { $("#searchInput").value = ""; if (state.search != null) navigate(""); $("#searchClear").style.visibility = "hidden"; };
+
+/* keyboard */
+document.addEventListener("keydown", (e) => {
+  if (dialogOpen()) { if (e.key === "Escape") $("#dlgCancel").click(); return; }
+  if (shareOpen()) { if (e.key === "Escape") closeShare(); return; }
+  if ($("#preview").classList.contains("on")) {
+    if (e.key === "Escape") closePreview();
+    if (e.key === "ArrowLeft") stepPreview(-1);
+    if (e.key === "ArrowRight") stepPreview(1);
+    return;
+  }
+  if (e.target.matches("input, textarea")) return;
+  const items = selectedItems();
+  if (e.key === "Escape") { hideMenus(); state.sel.clear(); updateSelBar(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && items.length) { e.preventDefault(); deleteItems(items); }
+  else if (e.key === "F2" && items.length === 1) { e.preventDefault(); renameItem(items[0]); }
+  else if (e.key === "Enter" && items.length === 1) openItem(items[0]);
+  else if ((e.ctrlKey || e.metaKey) && e.key === "a") { e.preventDefault(); allItems().forEach((i) => state.sel.add(itemKey(i))); updateSelBar(); }
+  else if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }
+});
+
+/* ---------------- preview ---------------- */
+let pvItem = null;
+function openPreview(it) {
+  pvItem = it;
+  const t = TYPES[it.type];
+  $("#pvName").textContent = it.name;
+  $("#pvIcon").textContent = t.icon;
+  $("#pvIcon").style.color = t.color;
+  const url = fileUrl(it.path, true);
+  const st = $("#pvStage");
+  const files = allItems().filter((i) => !i.folder);
+  const idx = files.findIndex((f) => f.path === it.path);
+  const nav = `${idx > 0 ? `<button class="icon-btn nav prev" title="Previous"><span class="ms">chevron_left</span></button>` : ""}${idx < files.length - 1 ? `<button class="icon-btn nav next" title="Next"><span class="ms">chevron_right</span></button>` : ""}`;
+  let body;
+  if (it.type === "image") body = `<img src="${url}" alt="${esc(it.name)}">`;
+  else if (it.type === "video") body = `<video src="${url}" controls autoplay></video>`;
+  else if (it.type === "audio") body = `<audio src="${url}" controls autoplay></audio>`;
+  else if (it.type === "pdf") body = `<iframe src="${url}"></iframe>`;
+  else if ((it.type === "text" || it.type === "code" || ["csv", "tsv"].includes(extOf(it.name))) && it.size < 2 * 1024 * 1024) body = `<pre>Loading…</pre>`;
+  else body = `<div class="no-preview"><span class="ms ${t.fill ? "fill" : ""}" style="color:${t.color}">${t.icon}</span><p>No preview available</p><p style="opacity:.7">${fmtSize(it.size)}</p><button class="btn filled" id="pvDl2">Download</button></div>`;
+  st.innerHTML = body + nav;
+  if (body.startsWith("<pre>")) fetch(url).then((r) => r.text()).then((txt) => { if (pvItem === it) st.querySelector("pre").textContent = txt; });
+  st.querySelector(".prev")?.addEventListener("click", () => stepPreview(-1));
+  st.querySelector(".next")?.addEventListener("click", () => stepPreview(1));
+  st.querySelector("#pvDl2")?.addEventListener("click", () => downloadItems([it]));
+  $("#preview").classList.add("on");
+}
+function stepPreview(d) {
+  const files = allItems().filter((i) => !i.folder);
+  const idx = files.findIndex((f) => f.path === pvItem?.path);
+  const next = files[idx + d];
+  if (next) { openPreview(next); state.sel.clear(); state.sel.add(itemKey(next)); updateSelBar(); }
+}
+function closePreview() { $("#preview").classList.remove("on"); $("#pvStage").innerHTML = ""; pvItem = null; }
+$("#pvClose").onclick = closePreview;
+$("#pvDownload").onclick = () => pvItem && downloadItems([pvItem]);
+$("#pvOpen").onclick = () => pvItem && window.open(fileUrl(pvItem.path, true), "_blank", "noopener");
+$("#pvStage").addEventListener("click", (e) => { if (e.target === $("#pvStage")) closePreview(); });
+
+/* ---------------- uploads ---------------- */
+const uploadQueue = [];
+let active = 0, upStats = { total: 0, done: 0, failed: 0 };
+const MAX_PARALLEL = 3;
+
+function enqueueUploads(entries, basePath) {
+  // entries: [{file, rel}]
+  if (!entries.length) return;
+  $("#uploads").classList.add("on"); $("#uploads").classList.remove("min");
+  for (const en of entries) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `${iconHtml(typeOf(en.file.name))}<span class="label" title="${esc(en.rel)}">${esc(en.rel)}</span>
+      <svg class="ring" viewBox="0 0 24 24"><circle class="track" cx="12" cy="12" r="9"/><circle class="val" cx="12" cy="12" r="9" stroke-dasharray="56.5" stroke-dashoffset="56.5"/></svg>`;
+    $("#upBody").appendChild(row);
+    uploadQueue.push({ ...en, base: basePath, row });
+    upStats.total++;
+  }
+  updateUpTitle();
+  pump();
+}
+function updateUpTitle() {
+  const left = upStats.total - upStats.done - upStats.failed;
+  $("#upTitle").textContent = left > 0
+    ? `Uploading ${left} item${left > 1 ? "s" : ""}`
+    : `${upStats.done} upload${upStats.done !== 1 ? "s" : ""} complete${upStats.failed ? `, ${upStats.failed} failed` : ""}`;
+}
+function pump() {
+  while (active < MAX_PARALLEL && uploadQueue.length) {
+    const job = uploadQueue.shift();
+    active++;
+    uploadOne(job).finally(() => { active--; updateUpTitle(); pump(); if (!active && !uploadQueue.length) refresh(); });
+  }
+}
+function uploadOne(job) {
+  return new Promise((resolve) => {
+    const fd = new FormData();
+    fd.append("path", job.base);
+    fd.append("relpaths", job.rel);
+    fd.append("files", job.file, job.file.name);
+    const xhr = new XMLHttpRequest();
+    const ring = job.row.querySelector(".val");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) ring.style.strokeDashoffset = 56.5 * (1 - e.loaded / e.total); };
+    const fail = (msg) => {
+      upStats.failed++;
+      job.row.querySelector(".ring").outerHTML = `<span class="ms err" title="${esc(msg)}">error</span>`;
+      resolve();
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        upStats.done++;
+        job.row.querySelector(".ring").outerHTML = `<span class="ms fill ok">check_circle</span>`;
+        resolve();
+      } else {
+        let m = xhr.statusText; try { m = JSON.parse(xhr.responseText).error; } catch {}
+        fail(m);
+      }
+    };
+    xhr.onerror = () => fail("Network error");
+    xhr.open("POST", "api/upload");
+    xhr.send(fd);
+  });
+}
+$("#upMin").onclick = () => { $("#uploads").classList.toggle("min"); $("#upMin .ms").textContent = $("#uploads").classList.contains("min") ? "expand_less" : "expand_more"; };
+$("#upClose").onclick = () => {
+  if (uploadQueue.length || active) return toast("Uploads still in progress");
+  $("#uploads").classList.remove("on"); $("#upBody").innerHTML = ""; upStats = { total: 0, done: 0, failed: 0 };
+};
+const uploadTarget = () => (state.search != null ? "" : state.path);
+$("#fileInput").onchange = (e) => { enqueueUploads([...e.target.files].map((f) => ({ file: f, rel: f.name })), uploadTarget()); e.target.value = ""; };
+$("#folderInput").onchange = (e) => { enqueueUploads([...e.target.files].map((f) => ({ file: f, rel: f.webkitRelativePath || f.name })), uploadTarget()); e.target.value = ""; };
+
+/* drag & drop: external files → upload; internal items → move */
+let dragDepth = 0, internalDrag = null;
+const isFileDrag = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+
+$("#content").addEventListener("dragstart", (e) => {
+  const el = e.target.closest(".item"); if (!el) return;
+  if (!state.sel.has(el.dataset.key)) { state.sel.clear(); state.sel.add(el.dataset.key); updateSelBar(); }
+  internalDrag = selectedItems();
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", internalDrag.map((i) => i.name).join(", "));
+});
+document.addEventListener("dragend", () => { internalDrag = null; clearDropTargets(); });
+function clearDropTargets() { document.querySelectorAll(".drop-target").forEach((x) => x.classList.remove("drop-target")); }
+
+document.addEventListener("dragover", (e) => {
+  const tgt = e.target.closest?.("[data-drop]");
+  if (internalDrag) {
+    clearDropTargets();
+    if (tgt && !internalDrag.some((i) => i.folder && i.path === tgt.dataset.drop)) {
+      e.preventDefault(); e.dataTransfer.dropEffect = "move"; tgt.classList.add("drop-target");
+    }
+    return;
+  }
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+  clearDropTargets();
+  if (tgt && tgt.closest("#content")) tgt.classList.add("drop-target");
+  $("#dropText").textContent = tgt && tgt.closest("#content") ? `Drop to upload to “${baseName(tgt.dataset.drop)}”` : `Drop files to upload to “${baseName(uploadTarget()) || "My Drive"}”`;
+});
+document.addEventListener("dragenter", (e) => { if (isFileDrag(e) && !internalDrag) { dragDepth++; $("#dropOverlay").classList.add("on"); } });
+document.addEventListener("dragleave", (e) => { if (isFileDrag(e) && !internalDrag && --dragDepth <= 0) { dragDepth = 0; $("#dropOverlay").classList.remove("on"); clearDropTargets(); } });
+document.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  dragDepth = 0; $("#dropOverlay").classList.remove("on");
+  const tgt = e.target.closest?.("[data-drop]");
+  clearDropTargets();
+  if (internalDrag) {
+    const items = internalDrag; internalDrag = null;
+    if (tgt) moveItems(items, tgt.dataset.drop);
+    return;
+  }
+  if (!isFileDrag(e)) return;
+  const base = tgt && tgt.closest("#content") ? tgt.dataset.drop : uploadTarget();
+  const entries = await collectDropped(e.dataTransfer);
+  enqueueUploads(entries, base);
+});
+async function collectDropped(dt) {
+  const roots = [...dt.items].filter((i) => i.kind === "file").map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!roots.length) return [...dt.files].map((f) => ({ file: f, rel: f.name }));
+  const out = [];
+  const walk = async (entry, prefix) => {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      out.push({ file, rel: prefix + file.name });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      let batch;
+      do {
+        batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        for (const child of batch) await walk(child, prefix + entry.name + "/");
+      } while (batch.length);
+    }
+  };
+  for (const r of roots) await walk(r, "");
+  return out;
+}
+
+/* ---------------- details panel ---------------- */
+const detailsCache = new Map();
+let detailsTimer, detailsSeq = 0;
+
+function setDetails(on) {
+  state.details = on; lsSet("details", on ? "1" : "0");
+  $("#details").classList.toggle("on", on);
+  $("#detailsBtn").classList.toggle("on", on);
+  if (on) renderDetails();
+}
+$("#detailsBtn").onclick = () => setDetails(!state.details);
+$("#dClose").onclick = () => setDetails(false);
+
+function scheduleDetails() {
+  if (!state.details) return;
+  clearTimeout(detailsTimer);
+  detailsTimer = setTimeout(renderDetails, 120);
+}
+function detailTarget() {
+  const items = selectedItems();
+  if (items.length > 1) return { multi: items.length };
+  if (items.length === 1) return items[0];
+  if (state.search != null) return null;
+  return { folder: true, type: "folder", current: true, path: state.path, name: state.path ? baseName(state.path) : "My Drive" };
+}
+const fullDate = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
+const row = (label, value, copy) => value == null || value === "" ? "" : copy
+  ? `<dt>${label}</dt><dd class="copyable"><span>${esc(value)}</span><button class="icon-btn" data-copy="${esc(value)}" title="Copy"><span class="ms">content_copy</span></button></dd>`
+  : `<dt>${label}</dt><dd>${value}</dd>`;
+
+async function renderDetails() {
+  if (!state.details) return;
+  const seq = ++detailsSeq;
+  const t = detailTarget();
+  const body = $("#dBody");
+  const empty = (icon, title, text) => {
+    $("#dIcon").innerHTML = ""; $("#dTitle").textContent = title;
+    body.innerHTML = `<div class="d-empty"><span class="ms">${icon}</span><p>${text}</p></div>`;
+  };
+  if (!t) return empty("info", "Search results", "Select a file or folder to see its details.");
+  if (t.multi) return empty("select_all", `${t.multi} items selected`, "Select a single item to see its details.");
+
+  $("#dIcon").innerHTML = iconHtml(t.type);
+  $("#dTitle").textContent = t.name;
+  $("#dTitle").title = t.name;
+  const tt = TYPES[t.type];
+  const thumb = t.type === "image"
+    ? `<img src="${fileUrl(t.path, true)}" alt="">`
+    : `<span class="ms ${tt.fill ? "fill" : ""}" style="color:${tt.color}">${tt.icon}</span>`;
+  const actions = t.folder
+    ? (t.current ? "" : `<button class="btn tonal" data-dact="open"><span class="ms">folder_open</span>Open</button><button class="btn outlined" data-dact="download"><span class="ms">download</span>Download</button>`)
+    : `<button class="btn tonal" data-dact="share"><span class="ms">person_add</span>Share</button><button class="btn outlined" data-dact="download"><span class="ms">download</span>Download</button><button class="btn outlined" data-dact="preview"><span class="ms">visibility</span>Preview</button>`;
+  body.innerHTML = `<div class="d-thumb">${thumb}</div>${actions ? `<div class="d-actions">${actions}</div>` : ""}
+    <h4>${t.folder ? "Folder" : "File"} details</h4><div id="dInfo"><div class="loading"><div class="spinner"></div></div></div>`;
+  body._target = t;
+
+  const ck = (t.folder ? "d:" : "f:") + t.path;
+  let d = detailsCache.get(ck);
+  if (!d) {
+    try {
+      d = await api(`api/details?path=${encodeURIComponent(t.path)}&folder=${t.folder ? 1 : 0}`);
+      detailsCache.set(ck, d);
+    } catch (e) {
+      if (seq === detailsSeq) $("#dInfo").innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`;
+      return;
+    }
+  }
+  if (seq !== detailsSeq) return;
+
+  const parent = parentOf(t.path);
+  const loc = t.current && !t.path
+    ? esc(`s3://${BUCKET}/${ROOT}`)
+    : `<a href="#/${parent.split("/").map(encodeURIComponent).join("/")}" style="color:var(--accent);text-decoration:none;display:inline-flex;align-items:center;gap:6px"><span class="ms fill" style="font-size:18px">folder</span>${esc(parent || "My Drive")}</a>`;
+  let html;
+  if (d.folder) {
+    html = row("Type", "Folder")
+      + row("Location", loc)
+      + row("Contains", `${d.files.toLocaleString()} file${d.files === 1 ? "" : "s"}${d.subfolders ? `, ${d.subfolders.toLocaleString()} empty folder marker${d.subfolders === 1 ? "" : "s"}` : ""} (all levels)`)
+      + row("Total size", `${fmtSize(d.size)}${d.size >= 1024 ? ` <span style="color:var(--text-2)">(${d.size.toLocaleString()} bytes)</span>` : ""}`)
+      + row("Last modified", d.modified ? `${fullDate(d.modified)} <span style="color:var(--text-2)">(newest file)</span>` : "—")
+      + row("S3 URI", d.uri, true);
+  } else {
+    const meta = Object.entries(d.metadata || {}).map(([k, v]) => row(`Metadata: ${esc(k)}`, esc(v))).join("");
+    html = row("Type", `${tt.label.replace(/s$/, "")}${extOf(t.name) ? ` (.${esc(extOf(t.name))})` : ""}`)
+      + row("Size", `${fmtSize(d.size)}${d.size >= 1024 ? ` <span style="color:var(--text-2)">(${d.size.toLocaleString()} bytes)</span>` : ""}`)
+      + row("Location", loc)
+      + row("Modified", fullDate(d.modified))
+      + row("Content type", esc(d.content_type || "—"))
+      + row("Storage class", esc(d.storage_class))
+      + row("Encryption", d.encryption ? esc(d.encryption) : "")
+      + row("Version ID", d.version_id && d.version_id !== "null" ? d.version_id : "", true)
+      + row("ETag", d.etag, true)
+      + row("S3 URI", d.uri, true)
+      + meta;
+  }
+  $("#dInfo").innerHTML = `<dl>${html}</dl>`;
+}
+$("#dBody").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-copy]");
+  if (c) return copyText(c.dataset.copy, "Copied");
+  const a = e.target.closest("[data-dact]");
+  const t = $("#dBody")._target;
+  if (!a || !t) return;
+  ({
+    open: () => navigate(t.path),
+    download: () => downloadItems([t]),
+    share: () => openShare(t),
+    preview: () => openPreview(t),
+  })[a.dataset.dact]?.();
+});
+
+/* ---------------- share links ---------------- */
+let shareItem = null, shareSeq = 0;
+const shareOpen = () => $("#shareScrim").classList.contains("on");
+
+function openShare(it) {
+  if (!it) return;
+  if (it.folder) return toast("Folders can't be shared by link. S3 links work per file; download the folder as a zip instead.");
+  shareItem = it;
+  $("#shTitle").textContent = `Share “${it.name}”`;
+  $("#shareScrim").classList.add("on");
+  makeShareLink();
+}
+function closeShare() { $("#shareScrim").classList.remove("on"); shareItem = null; }
+async function makeShareLink() {
+  const seq = ++shareSeq;
+  const inp = $("#shUrl");
+  inp.value = ""; inp.placeholder = "Creating link…";
+  $("#shCopy").disabled = true;
+  $("#shWarn").classList.remove("on");
+  $("#shExpAt").innerHTML = "&nbsp;";
+  try {
+    const r = await api("api/share", { body: { path: shareItem.path, expires: +$("#shExpires").value, download: $("#shDownload").checked } });
+    if (seq !== shareSeq) return;
+    inp.value = r.url;
+    $("#shCopy").disabled = false;
+    $("#shExpAt").textContent = `Until ${fullDate(new Date(Date.now() + r.expires_in * 1000).toISOString())}`;
+    if (r.warning) { $("#shWarn").textContent = r.warning; $("#shWarn").classList.add("on"); }
+    inp.focus(); inp.select();
+  } catch (e) {
+    if (seq === shareSeq) inp.placeholder = `Couldn't create link: ${e.message}`;
+  }
+}
+$("#shExpires").onchange = makeShareLink;
+$("#shDownload").onchange = makeShareLink;
+$("#shCopy").onclick = () => copyText($("#shUrl").value, "Link copied");
+$("#shDone").onclick = closeShare;
+$("#shareScrim").addEventListener("mousedown", (e) => { if (e.target === $("#shareScrim")) closeShare(); });
+
+function copyText(text, msg) {
+  const fallback = () => {
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast(msg); } catch { toast(text); }
+    ta.remove();
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast(msg), fallback);
+  else fallback();
+}
+
+/* ---------------- misc ---------------- */
+let toastTimer;
+function toast(msg, ms = 4000) {
+  const s = $("#snackbar");
+  s.textContent = msg; s.classList.add("on");
+  clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(() => s.classList.remove("on"), ms);
+}
+async function loadUsage() {
+  try {
+    const u = await api("api/usage");
+    $("#storageText").textContent = `${fmtSize(u.bytes)} in ${u.objects.toLocaleString()} object${u.objects === 1 ? "" : "s"}`;
+    $("#storageBar").style.width = Math.min(100, Math.max(2, Math.log10(u.bytes + 1) / 13 * 100)) + "%";
+  } catch { $("#storageText").textContent = "Storage unavailable"; }
+}
+
+setDetails(state.details);
+load();
+loadUsage();
+</script>
+</body>
+</html>
