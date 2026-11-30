@@ -174,3 +174,9 @@ templates/index.html  The whole web UI (HTML, CSS, JavaScript)
 requirements.txt      Python dependencies
 .env.example          Config template; copy to .env
 ```
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it; it comes with no warranty.
+
+This project isn't affiliated with or endorsed by Google or Amazon. Icons are [Material Symbols](https://fonts.google.com/icons) (Apache 2.0).
