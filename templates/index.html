@@ -204,6 +204,11 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .list td.name { color: var(--text); font-weight: 500; }
 .list td.name .cell { display: flex; align-items: center; gap: 16px; overflow: hidden; }
 .list td.name .cell span.label { overflow: hidden; text-overflow: ellipsis; }
+.list td.name .txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.list td.name .txt .label { white-space: nowrap; }
+.list .sub { display: none; }
+/* touch screens have no hover, so keep the row's ⋮ button visible */
+@media (hover: none) { .list tr.item .act .icon-btn.more { visibility: visible; } }
 .list td:first-child, .list th:first-child { padding-left: 12px; border-radius: 0; }
 .list .col-mod { width: 200px; } .list .col-size { width: 120px; } .list .col-act { width: 96px; }
 .list td.act { text-align: right; padding-right: 4px; }
@@ -317,7 +322,33 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
 /* responsive */
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; }
+  /* minmax(0, …) + shrinkable search box: nothing may push the page wider than the screen */
+  .app { grid-template-columns: minmax(0, 1fr); }
+  header { padding: 8px 8px 8px 4px; gap: 4px; min-width: 0; }
+  .search { min-width: 0; }
+  .search input { min-width: 0; width: 0; }
+  .header-right { gap: 0; flex: none; }
+  .title-row { gap: 0; }
+  /* list rows: name gets the width, details move to a second line */
+  .list .col-size, .list td.size { display: none; }
+  .list .col-act { width: 48px; }
+  .list td { height: 60px; }
+  .list td.name .cell { gap: 14px; }
+  .list .sub { display: flex; font-size: 12px; font-weight: 400; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list .sub.trail { margin-left: -4px; }
+  .list .sub.trail a { max-width: 120px; }
+  .list tr.item .act .icon-btn.newtab { display: none; }
+  .list tr.item .act .icon-btn.more { visibility: visible; }
+  /* grid cards: names wrap to two lines; file cards drop the small type icon (the thumbnail shows it) */
+  .folder-card, .file-card .top { height: auto; min-height: 48px; }
+  .folder-card { padding: 6px 0 6px 12px; gap: 10px; }
+  .file-card { padding: 0 4px 6px; }
+  .file-card .top { gap: 2px; padding: 6px 0 6px 6px; align-items: center; }
+  .file-card .top .ft { display: none; }
+  .folder-card .label, .file-card .top .label { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; font-size: 13px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .folder-card .icon-btn.more, .file-card .top .icon-btn.more { width: 32px; height: 32px; }
+  .file-card .meta { padding: 8px 4px 0; }
   aside { display: none; }
   .brand { width: auto; } .brand span { display: none; }
   #bucketChipText { display: none; }
@@ -947,10 +978,13 @@ function renderList(items) {
   let html = `<table class="list"><thead><tr>${sortHead("name", "Name", "")}${showLoc ? `<th class="col-mod">Location</th>` : ""}${sortHead("modified", "Last modified", "col-mod")}${sortHead("size", "File size", "col-size")}<th class="col-act"></th></tr></thead><tbody>`;
   for (const it of items) {
     html += `<tr ${rowAttrs(it)}>
-      <td class="name"><div class="cell">${iconHtml(it.type)}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span></div></td>
+      <td class="name"><div class="cell">${iconHtml(it.type)}<div class="txt"><span class="label" title="${esc(it.name)}">${esc(it.name)}</span>${
+        // second line, shown on phones only: where it lives (search) or size · date
+        showLoc ? `<nav class="sub trail" aria-label="Location">${trailHtml(parentOf(it.path))}</nav>`
+        : it.folder ? "" : `<span class="sub">${fmtSize(it.size)} · ${fmtDate(it.modified)}</span>`}</div></div></td>
       ${showLoc ? `<td class="mod loc"><nav class="trail" aria-label="Location">${trailHtml(parentOf(it.path))}</nav></td>` : ""}
       <td class="mod">${it.folder ? "—" : fmtDate(it.modified)}</td>
-      <td>${it.folder ? "—" : fmtSize(it.size)}</td>
+      <td class="size">${it.folder ? "—" : fmtSize(it.size)}</td>
       <td class="act"><button class="icon-btn newtab" title="Open in new tab"><span class="ms">open_in_new</span></button><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></td>
     </tr>`;
   }
