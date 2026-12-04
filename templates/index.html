@@ -152,6 +152,19 @@ main { background: var(--surface); border-radius: 16px; margin: 0 16px 16px 0; d
 .crumb:hover { background: var(--hover); }
 .crumb.drop-target { background: var(--accent-soft); }
 .crumb-sep { color: var(--text-2); flex: none; }
+a.crumb { text-decoration: none; display: inline-block; }
+.crumb.static, .crumb.static:hover { cursor: default; background: transparent; }
+.crumb[aria-current="page"] { font-weight: 400; }
+/* small clickable path used in preview, search results and details */
+.trail { display: flex; align-items: center; min-width: 0; overflow: hidden; font-size: 12px; color: var(--text-2); }
+.trail a { color: inherit; text-decoration: none; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; flex: none; }
+.trail a:last-child { flex: 0 1 auto; }
+.trail a:hover { text-decoration: underline; background: var(--hover); }
+.trail .trail-sep { font-size: 14px; opacity: .7; flex: none; }
+.list td.loc .trail { font-size: 13px; margin-left: -4px; }
+.menu a { display: flex; align-items: center; gap: 16px; padding: 0 16px; height: 36px; font-size: 14px; color: var(--text); text-decoration: none; white-space: nowrap; }
+.menu a:hover { background: var(--hover); }
+.menu a .ms { font-size: 20px; color: var(--text-2); }
 .view-toggle { display: flex; border: 1px solid var(--text-3); border-radius: 16px; overflow: hidden; height: 32px; flex: none; }
 .view-toggle button { border: 0; background: transparent; padding: 0 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; color: var(--text); }
 .view-toggle button .ms { font-size: 18px; }
@@ -190,7 +203,7 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .list td.name .cell { display: flex; align-items: center; gap: 16px; overflow: hidden; }
 .list td.name .cell span.label { overflow: hidden; text-overflow: ellipsis; }
 .list td:first-child, .list th:first-child { padding-left: 12px; border-radius: 0; }
-.list .col-mod { width: 200px; } .list .col-size { width: 120px; } .list .col-act { width: 56px; }
+.list .col-mod { width: 200px; } .list .col-size { width: 120px; } .list .col-act { width: 96px; }
 .list td.act { text-align: right; padding-right: 4px; }
 .list tr.item .act .icon-btn { visibility: hidden; }
 .list tr.item:hover .act .icon-btn, .list tr.item.sel .act .icon-btn { visibility: visible; }
@@ -260,6 +273,9 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .preview.on { display: flex; }
 .preview .bar { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 16px; flex: none; }
 .preview .bar .name { flex: 1; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .bar .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.preview .bar .trail { color: rgba(255,255,255,.75); margin-left: -4px; }
+.preview .bar .trail a:hover { background: rgba(255,255,255,.12); }
 .preview .icon-btn { color: #fff; }
 .preview .icon-btn:hover { background: rgba(255,255,255,.12); }
 .preview .stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 72px 24px; position: relative; }
@@ -407,6 +423,7 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 </div>
 <div class="menu" id="ctxMenu"></div>
 <div class="menu" id="typeMenu"></div>
+<div class="menu" id="crumbMenu"></div>
 
 <div class="scrim" id="dialogScrim">
   <form class="dialog" id="dialog" autocomplete="off">
@@ -485,7 +502,7 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
   <div class="bar">
     <button class="icon-btn" id="pvClose" title="Close"><span class="ms">arrow_back</span></button>
     <span class="ft ms" id="pvIcon"></span>
-    <span class="name" id="pvName"></span>
+    <div class="titles"><span class="name" id="pvName"></span><nav class="trail" id="pvTrail" aria-label="File location"></nav></div>
     <button class="icon-btn" id="pvOpen" title="Open in new tab"><span class="ms">open_in_new</span></button>
     <button class="icon-btn" id="pvDownload" title="Download"><span class="ms">download</span></button>
   </div>
@@ -692,6 +709,7 @@ async function load() {
 
 /* sidebar bucket list + header chip */
 function renderChrome() {
+  renderCrumbs();
   const creds = getCreds();
   $("#bucketChipText").textContent = state.bucket ? `s3://${state.bucket}/${state.root}` : "Not connected";
   $("#credIcon").textContent = creds ? "key" : (CONFIG.server_creds ? "dns" : "key_off");
@@ -792,27 +810,58 @@ async function refresh() {
 }
 
 /* ---------------- rendering ---------------- */
+/* breadcrumbs: real <a href> links, so click navigates and middle/Ctrl+click opens a new tab */
+const SEP = `<span class="ms crumb-sep">chevron_right</span>`;
+const folderHref = (path) => esc(hashFor(state.bucket, path));
 function renderCrumbs() {
   const el = $("#crumbs");
+  if (!state.bucket) { el.innerHTML = `<span class="crumb static">S3 Drive</span>`; return; }
+  const root = `<a class="crumb" href="${folderHref("")}" data-drop="" draggable="false" title="${esc(rootLabel())}">${esc(rootLabel())}</a>`;
   if (state.search != null) {
-    el.innerHTML = `<button class="crumb" data-path="">Search results</button>`;
+    el.innerHTML = root + SEP + `<span class="crumb static" title="${esc(state.search)}">Search “${esc(state.search)}”</span>`;
     return;
   }
   const parts = state.path ? state.path.split("/") : [];
-  let html = `<button class="crumb" data-path="" data-drop="">${esc(rootLabel())}</button>`;
-  // collapse long trails
+  let html = root;
+  // long trails collapse into "…", which opens a menu of the hidden folders
   const start = parts.length > 3 ? parts.length - 2 : 0;
-  if (start > 0) html += `<span class="ms crumb-sep">chevron_right</span><button class="crumb" data-path="${esc(parts.slice(0, start).join("/"))}">…</button>`;
+  if (start > 0) html += SEP + `<button class="crumb" id="crumbMore" title="Show ${start} more folder${start > 1 ? "s" : ""}">…</button>`;
   for (let i = start; i < parts.length; i++) {
     const p = parts.slice(0, i + 1).join("/");
-    html += `<span class="ms crumb-sep">chevron_right</span><button class="crumb" data-path="${esc(p)}" data-drop="${esc(p)}" title="${esc(parts[i])}">${esc(parts[i])}</button>`;
+    const last = i === parts.length - 1;
+    html += SEP + `<a class="crumb" href="${folderHref(p)}" data-drop="${esc(p)}" draggable="false" title="${esc(parts[i])}" ${last ? 'aria-current="page"' : ""}>${esc(parts[i])}</a>`;
   }
   el.innerHTML = html;
 }
 $("#crumbs").addEventListener("click", (e) => {
-  const c = e.target.closest(".crumb");
-  if (c) navigate(c.dataset.path);
+  const more = e.target.closest("#crumbMore");
+  if (!more) return;
+  const parts = state.path.split("/");
+  const hidden = parts.slice(0, parts.length - 2);
+  $("#crumbMenu").innerHTML = `<a href="${folderHref("")}"><span class="ms">cloud</span>${esc(rootLabel())}</a>` +
+    hidden.map((name, i) => `<a href="${folderHref(parts.slice(0, i + 1).join("/"))}" style="padding-left:${16 + (i + 1) * 12}px"><span class="ms fill">folder</span>${esc(name)}</a>`).join("");
+  const r = more.getBoundingClientRect();
+  showMenu($("#crumbMenu"), r.left, r.bottom + 4);
 });
+$("#crumbMenu").addEventListener("click", (e) => { if (e.target.closest("a")) hideMenus(); });
+
+// small path trail (bucket › folder › sub) for the preview bar, search results and details panel
+function trailHtml(folderPath) {
+  const parts = folderPath ? folderPath.split("/") : [];
+  const links = [`<a href="${folderHref("")}" title="${esc(rootLabel())}">${esc(rootLabel())}</a>`];
+  parts.forEach((p, i) => links.push(`<a href="${folderHref(parts.slice(0, i + 1).join("/"))}" title="${esc(p)}">${esc(p)}</a>`));
+  return links.join(`<span class="ms trail-sep">chevron_right</span>`);
+}
+
+/* open in new tab: folders open S3 Drive at that folder, files open the file itself */
+function openInNewTab(it) {
+  if (!it) return;
+  if (it.folder) { window.open(new URL(hashFor(state.bucket, it.path), location.href).href, "_blank", "noopener"); return; }
+  const w = window.open("about:blank", "_blank"); // must open during the click, or popup blockers step in
+  getLink(it.path, true).then(
+    (u) => { if (w) { w.opener = null; w.location.href = new URL(u, location.href).href; } },
+    (e) => { w?.close(); toast(`Couldn't open: ${e.message}`); });
+}
 
 function itemKey(it) { return (it.folder ? "d:" : "f:") + it.path; }
 function allItems() {
@@ -882,13 +931,12 @@ function renderList(items) {
   const showLoc = state.search != null;
   let html = `<table class="list"><thead><tr>${sortHead("name", "Name", "")}${showLoc ? `<th class="col-mod">Location</th>` : ""}${sortHead("modified", "Last modified", "col-mod")}${sortHead("size", "File size", "col-size")}<th class="col-act"></th></tr></thead><tbody>`;
   for (const it of items) {
-    const loc = parentOf(it.path) || rootLabel();
     html += `<tr ${rowAttrs(it)}>
       <td class="name"><div class="cell">${iconHtml(it.type)}<span class="label" title="${esc(it.name)}">${esc(it.name)}</span></div></td>
-      ${showLoc ? `<td class="mod" title="${esc(loc)}">${esc(loc)}</td>` : ""}
+      ${showLoc ? `<td class="mod loc"><nav class="trail" aria-label="Location">${trailHtml(parentOf(it.path))}</nav></td>` : ""}
       <td class="mod">${it.folder ? "—" : fmtDate(it.modified)}</td>
       <td>${it.folder ? "—" : fmtSize(it.size)}</td>
-      <td class="act"><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></td>
+      <td class="act"><button class="icon-btn newtab" title="Open in new tab"><span class="ms">open_in_new</span></button><button class="icon-btn more" title="More actions"><span class="ms">more_vert</span></button></td>
     </tr>`;
   }
   return html + `</tbody></table>`;
@@ -938,9 +986,11 @@ $("#content").addEventListener("click", (e) => {
     state.sort = state.sort.key === k ? { key: k, dir: -state.sort.dir } : { key: k, dir: 1 };
     render(); return;
   }
+  if (e.target.closest("a[href]")) return; // location trail links navigate on their own
   const el = e.target.closest(".item");
   if (!el) { state.sel.clear(); updateSelBar(); return; }
   const k = el.dataset.key;
+  if (e.target.closest(".newtab")) { openInNewTab(findItem(k)); return; }
   if (e.target.closest(".more")) {
     if (!state.sel.has(k)) { state.sel.clear(); state.sel.add(k); updateSelBar(); }
     const r = e.target.closest(".more").getBoundingClientRect();
@@ -961,13 +1011,20 @@ $("#content").addEventListener("click", (e) => {
 });
 $("#content").addEventListener("dblclick", (e) => {
   const el = e.target.closest(".item");
-  if (el && !e.target.closest(".more")) openItem(findItem(el.dataset.key));
+  if (el && !e.target.closest(".more, .newtab, a[href]")) openItem(findItem(el.dataset.key));
+});
+// middle-click a file or folder: open it in a new tab, like a link
+$("#content").addEventListener("mousedown", (e) => { if (e.button === 1 && e.target.closest(".item")) e.preventDefault(); }); // no autoscroll
+$("#content").addEventListener("auxclick", (e) => {
+  if (e.button !== 1 || e.target.closest("a[href]")) return;
+  const el = e.target.closest(".item");
+  if (el) { e.preventDefault(); openInNewTab(findItem(el.dataset.key)); }
 });
 // single-tap open on touch devices
 let lastTap = 0;
 $("#content").addEventListener("touchend", (e) => {
   const el = e.target.closest(".item");
-  if (!el || e.target.closest(".more")) return;
+  if (!el || e.target.closest(".more, .newtab, a[href]")) return;
   const now = Date.now();
   if (now - lastTap < 350) { e.preventDefault(); openItem(findItem(el.dataset.key)); }
   lastTap = now;
@@ -985,6 +1042,7 @@ function openCtx(x, y) {
   const m = $("#ctxMenu");
   m.innerHTML = `
     ${one ? `<button data-act="open"><span class="ms">${one.folder ? "folder_open" : "visibility"}</span>${one.folder ? "Open" : "Preview"}</button>` : ""}
+    ${one ? `<button data-act="newtab"><span class="ms">open_in_new</span>Open in new tab</button>` : ""}
     ${one && state.search != null ? `<button data-act="locate"><span class="ms">folder_open</span>Show file location</button>` : ""}
     <button data-act="download"><span class="ms">download</span>Download</button>
     ${one && !one.folder ? `<button data-act="share"><span class="ms">person_add</span>Share</button>` : ""}
@@ -1009,6 +1067,7 @@ $("#ctxMenu").addEventListener("click", (e) => {
   const items = selectedItems();
   ({
     open: () => openItem(items[0]),
+    newtab: () => openInNewTab(items[0]),
     locate: () => navigate(parentOf(items[0].path)),
     download: () => downloadItems(items),
     share: () => openShare(items[0]),
@@ -1209,6 +1268,7 @@ function openPreview(it) {
   pvItem = it;
   const t = TYPES[it.type];
   $("#pvName").textContent = it.name;
+  $("#pvTrail").innerHTML = trailHtml(parentOf(it.path));
   $("#pvIcon").textContent = t.icon;
   $("#pvIcon").style.color = t.color;
   const st = $("#pvStage");
@@ -1254,12 +1314,12 @@ function stepPreview(d) {
 function closePreview() { $("#preview").classList.remove("on"); $("#pvStage").innerHTML = ""; pvItem = null; }
 $("#pvClose").onclick = closePreview;
 $("#pvDownload").onclick = () => pvItem && downloadItems([pvItem]);
-$("#pvOpen").onclick = () => {
-  if (!pvItem) return;
-  const w = window.open("about:blank", "_blank"); // open now, inside the click, so popup blockers allow it
-  getLink(pvItem.path, true).then((u) => { if (w) { w.opener = null; w.location.href = new URL(u, location.href).href; } },
-    (e) => { w?.close(); toast(e.message); });
-};
+$("#pvOpen").onclick = () => openInNewTab(pvItem);
+// a plain click on the location trail leaves the preview for that folder; Ctrl/middle-click opens a tab and stays
+$("#pvTrail").addEventListener("click", (e) => {
+  if (e.target.closest("a") && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey)) closePreview();
+});
+window.addEventListener("hashchange", () => { if ($("#preview").classList.contains("on")) closePreview(); });
 $("#pvStage").addEventListener("click", (e) => { if (e.target === $("#pvStage")) closePreview(); });
 
 /* ---------------- uploads ---------------- */
@@ -1476,7 +1536,7 @@ async function renderDetails() {
   const parent = parentOf(t.path);
   const loc = t.current && !t.path
     ? esc(`s3://${state.bucket}/${state.root}`)
-    : `<a href="${esc(hashFor(state.bucket, parent))}" style="color:var(--accent);text-decoration:none;display:inline-flex;align-items:center;gap:6px"><span class="ms fill" style="font-size:18px">folder</span>${esc(parent || rootLabel())}</a>`;
+    : `<nav class="trail" aria-label="Location" style="font-size:14px;color:var(--accent);flex-wrap:wrap;margin-left:-4px">${trailHtml(parent)}</nav>`;
   let html;
   if (d.folder) {
     html = row("Type", "Folder")
