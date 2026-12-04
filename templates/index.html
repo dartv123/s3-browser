@@ -155,6 +155,8 @@ main { background: var(--surface); border-radius: 16px; margin: 0 16px 16px 0; d
 a.crumb { text-decoration: none; display: inline-block; }
 .crumb.static, .crumb.static:hover { cursor: default; background: transparent; }
 .crumb[aria-current="page"] { font-weight: 400; }
+.crumb.crumb-root { padding: 4px 8px; display: inline-flex; align-items: center; flex: none; }
+.crumb.crumb-root .ms { font-size: 24px; color: var(--text-2); }
 /* small clickable path used in preview, search results and details */
 .trail { display: flex; align-items: center; min-width: 0; overflow: hidden; font-size: 12px; color: var(--text-2); }
 .trail a { color: inherit; text-decoration: none; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; flex: none; }
@@ -323,7 +325,10 @@ table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
   main { margin: 0 8px 8px; }
   .main-head { padding: 8px 8px 0 16px; }
   .content { padding: 0 8px 96px 16px; }
-  .crumb { font-size: 20px; }
+  .crumb { font-size: 20px; flex: none; }
+  .crumb:first-child { margin-left: -8px; }
+  /* the current folder takes the remaining width and ellipsizes instead of pushing the layout toggle off-screen */
+  .crumbs .crumb[aria-current="page"], .crumbs .crumb.static { flex: 0 1 auto; min-width: 0; max-width: none; }
   .list .col-mod { width: 0; display: none; } .list td.mod { display: none; }
   .view-toggle .check, .view-toggle .label-txt { display: none !important; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -813,19 +818,29 @@ async function refresh() {
 /* breadcrumbs: real <a href> links, so click navigates and middle/Ctrl+click opens a new tab */
 const SEP = `<span class="ms crumb-sep">chevron_right</span>`;
 const folderHref = (path) => esc(hashFor(state.bucket, path));
+// phones get a shorter breadcrumb: bucket icon › … › current folder
+const mobileMQ = window.matchMedia ? window.matchMedia("(max-width: 860px)") : null;
+const isMobile = () => !!mobileMQ?.matches;
+mobileMQ?.addEventListener?.("change", () => { hideMenus(); renderCrumbs(); });
+let crumbStart = 0; // how many leading folders are hidden behind "…"
 function renderCrumbs() {
   const el = $("#crumbs");
   if (!state.bucket) { el.innerHTML = `<span class="crumb static">S3 Drive</span>`; return; }
-  const root = `<a class="crumb" href="${folderHref("")}" data-drop="" draggable="false" title="${esc(rootLabel())}">${esc(rootLabel())}</a>`;
+  const parts = state.search == null && state.path ? state.path.split("/") : [];
+  const mobile = isMobile();
+  // on phones the bucket shrinks to an icon whenever something follows it
+  const rootInner = mobile && (parts.length || state.search != null) ? `<span class="ms">cloud</span>` : esc(rootLabel());
+  const root = `<a class="crumb ${rootInner.startsWith("<span") ? "crumb-root" : ""}" href="${folderHref("")}" data-drop="" draggable="false" title="${esc(rootLabel())}" aria-label="${esc(rootLabel())}">${rootInner}</a>`;
   if (state.search != null) {
     el.innerHTML = root + SEP + `<span class="crumb static" title="${esc(state.search)}">Search “${esc(state.search)}”</span>`;
     return;
   }
-  const parts = state.path ? state.path.split("/") : [];
   let html = root;
-  // long trails collapse into "…", which opens a menu of the hidden folders
-  const start = parts.length > 3 ? parts.length - 2 : 0;
-  if (start > 0) html += SEP + `<button class="crumb" id="crumbMore" title="Show ${start} more folder${start > 1 ? "s" : ""}">…</button>`;
+  // long trails collapse into "…", which opens a menu of the hidden folders.
+  // Desktop keeps the last two folders once there are more than three; phones keep only the current one.
+  crumbStart = mobile ? Math.max(0, parts.length - 1) : parts.length > 3 ? parts.length - 2 : 0;
+  const start = crumbStart;
+  if (start > 0) html += SEP + `<button class="crumb" id="crumbMore" title="Show ${start} more folder${start > 1 ? "s" : ""}" aria-label="Show ${start} more folder${start > 1 ? "s" : ""}">…</button>`;
   for (let i = start; i < parts.length; i++) {
     const p = parts.slice(0, i + 1).join("/");
     const last = i === parts.length - 1;
@@ -837,7 +852,7 @@ $("#crumbs").addEventListener("click", (e) => {
   const more = e.target.closest("#crumbMore");
   if (!more) return;
   const parts = state.path.split("/");
-  const hidden = parts.slice(0, parts.length - 2);
+  const hidden = parts.slice(0, crumbStart);
   $("#crumbMenu").innerHTML = `<a href="${folderHref("")}"><span class="ms">cloud</span>${esc(rootLabel())}</a>` +
     hidden.map((name, i) => `<a href="${folderHref(parts.slice(0, i + 1).join("/"))}" style="padding-left:${16 + (i + 1) * 12}px"><span class="ms fill">folder</span>${esc(name)}</a>`).join("");
   const r = more.getBoundingClientRect();
